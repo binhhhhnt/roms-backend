@@ -54,9 +54,17 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public PageResponse<CategoryResponse> getCategories(Pageable pageable) {
+        return getCategories(pageable, null, null);
+    }
+
+    @Override
+    public PageResponse<CategoryResponse> getCategories(Pageable pageable, String search, Boolean isActive) {
         currentRole();
         Pageable normalized = normalizePageable(pageable);
-        Page<Category> categories = categoryRepository.findAllByIsDeletedFalse(normalized);
+        String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
+        Page<Category> categories = (normalizedSearch == null && isActive == null)
+                ? categoryRepository.findAllByIsDeletedFalse(normalized)
+                : categoryRepository.searchCategories(normalizedSearch, isActive, normalized);
         return PageResponse.from(categories, categoryMapper::toResponse);
     }
 

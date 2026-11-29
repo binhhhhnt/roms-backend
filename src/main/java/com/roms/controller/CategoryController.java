@@ -49,8 +49,11 @@ public class CategoryController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<CategoryResponse>>> getCategories(
-            @PageableDefault(size = 20, sort = "displayOrder") Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success("Categories retrieved successfully", categoryService.getCategories(pageable)));
+            @PageableDefault(size = 20, sort = "displayOrder") Pageable pageable,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Boolean isActive) {
+        return ResponseEntity.ok(ApiResponse.success("Categories retrieved successfully",
+                categoryService.getCategories(pageable, search, isActive)));
     }
 
     @GetMapping("/{id}")
