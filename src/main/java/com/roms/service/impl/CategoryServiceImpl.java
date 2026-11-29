@@ -46,7 +46,7 @@ public class CategoryServiceImpl implements CategoryService {
         CatalogAccess.requireOwner();
         if (id == null || id <= 0) throw new ValidationException("Category id must be positive");
         Category category = categoryRepository.findByIdAndIsDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("CATEGORY_NOT_FOUND", "Category not found"));
         categoryMapper.updateEntity(request, category);
         Category saved = categoryRepository.save(category);
         return categoryMapper.toResponse(saved);
@@ -67,7 +67,7 @@ public class CategoryServiceImpl implements CategoryService {
             throw new ValidationException("Category id must be positive");
         }
         Category category = categoryRepository.findByIdAndIsDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("CATEGORY_NOT_FOUND", "Category not found"));
         return categoryMapper.toResponse(category);
     }
 

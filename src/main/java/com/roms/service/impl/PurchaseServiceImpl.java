@@ -66,7 +66,7 @@ public class PurchaseServiceImpl implements PurchaseService {
     @Transactional(readOnly = true)
     public PurchaseDetailResponse getPurchaseById(Long id) {
         Purchase purchase = purchaseRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Purchase not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_NOT_FOUND", "Purchase not found with id: " + id));
         List<PurchaseItem> items = purchaseItemRepository.findByPurchaseIdOrderByIdAsc(id);
         return purchaseMapper.toDetailResponse(purchase, items);
     }
@@ -77,7 +77,7 @@ public class PurchaseServiceImpl implements PurchaseService {
         User user = null;
         if (userId != null) {
             user = userRepository.findById(userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+                    .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
         }
 
         Purchase purchase = Purchase.builder()
@@ -101,7 +101,7 @@ public class PurchaseServiceImpl implements PurchaseService {
 
         for (PurchaseItemRequest itemReq : sortedItemRequests) {
             Ingredient ingredient = ingredientRepository.findByIdWithPessimisticLock(itemReq.getIngredientId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + itemReq.getIngredientId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + itemReq.getIngredientId()));
 
             if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
                 throw new BusinessRuleException("INGREDIENT_INACTIVE",
@@ -149,13 +149,13 @@ public class PurchaseServiceImpl implements PurchaseService {
     @Transactional
     public PurchaseDetailResponse correctPurchaseItem(Long purchaseId, Long itemId, UpdatePurchaseItemRequest request) {
         Purchase purchase = purchaseRepository.findById(purchaseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Purchase not found with id: " + purchaseId));
+                .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_NOT_FOUND", "Purchase not found with id: " + purchaseId));
 
         PurchaseItem item = purchaseItemRepository.findByIdAndPurchaseId(itemId, purchaseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Purchase item not found with id: " + itemId + " in purchase: " + purchaseId));
+                .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_ITEM_NOT_FOUND", "Purchase item not found with id: " + itemId + " in purchase: " + purchaseId));
 
         Ingredient ingredient = ingredientRepository.findByIdWithPessimisticLock(item.getIngredient().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + item.getIngredient().getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + item.getIngredient().getId()));
 
         BigDecimal oldQuantity = item.getQuantity();
         BigDecimal oldSubtotal = item.getSubtotal();

@@ -58,7 +58,7 @@ public class InventoryCheckServiceImpl implements InventoryCheckService {
     @Transactional(readOnly = true)
     public InventoryCheckResponse getInventoryCheckById(Long id) {
         InventoryCheck check = inventoryCheckRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Inventory check not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INVENTORY_CHECK_NOT_FOUND", "Inventory check not found with id: " + id));
         List<InventoryCheckItem> items = inventoryCheckItemRepository
                 .findByInventoryCheckIdOrderByIdAsc(check.getId());
         return inventoryCheckMapper.toResponse(check, items);
@@ -70,7 +70,7 @@ public class InventoryCheckServiceImpl implements InventoryCheckService {
         User user = null;
         if (userId != null) {
             user = userRepository.findById(userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+                    .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
         }
 
         LocalDateTime checkedAt = request.getCheckedAt() != null
@@ -97,7 +97,7 @@ public class InventoryCheckServiceImpl implements InventoryCheckService {
         for (InventoryCheckItemRequest itemReq : sortedItemRequests) {
             // Lock ingredient for concurrent balance protection (ordered by ingredientId ASC to prevent deadlocks)
             Ingredient ingredient = ingredientRepository.findByIdWithPessimisticLock(itemReq.getIngredientId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + itemReq.getIngredientId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + itemReq.getIngredientId()));
 
             BigDecimal systemQuantity = ingredient.getCurrentStock() != null
                     ? ingredient.getCurrentStock()

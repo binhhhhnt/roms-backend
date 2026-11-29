@@ -17,7 +17,8 @@ public class PrintJobEvent {
     public enum JobType {
         BILL,
         PROFORMA,
-        KITCHEN_READY
+        KITCHEN_READY,
+        KITCHEN_ORDER
     }
 
     private String jobId;

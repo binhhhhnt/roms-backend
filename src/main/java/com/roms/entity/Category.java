@@ -12,10 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
 public class Category {
-
-    public Category() {
-    }
 
     public Category(Long id, String name, String description, Integer displayOrder,
                     Boolean isActive, LocalDateTime createdAt, LocalDateTime updatedAt) {

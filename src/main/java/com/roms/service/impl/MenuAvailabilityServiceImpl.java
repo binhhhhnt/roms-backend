@@ -53,7 +53,7 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
         }
 
         MenuItem menuItem = menuItemRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + id));
 
         if (currentRole == UserRole.KITCHEN_STAFF && menuItem.getStatus() == MenuItemStatus.DISCONTINUED) {
             throw new ForbiddenException("Only OWNER can change a DISCONTINUED menu item");
@@ -101,7 +101,7 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
         int reqQty = (quantity == null || quantity < 1) ? 1 : quantity;
 
         MenuItem menuItem = menuItemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + id));
 
         List<RecipeItem> recipes = recipeItemRepository.findByMenuItemIdWithIngredient(id);
         if (recipes.isEmpty()) {

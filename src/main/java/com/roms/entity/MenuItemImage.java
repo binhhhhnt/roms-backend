@@ -12,10 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
 public class MenuItemImage {
-
-    public MenuItemImage() {
-    }
 
     public MenuItemImage(Long id, MenuItem menuItem, String imageUrl, Integer displayOrder,
                          LocalDateTime createdAt, LocalDateTime updatedAt) {

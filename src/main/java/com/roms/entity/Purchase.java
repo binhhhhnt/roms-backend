@@ -14,10 +14,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
 public class Purchase {
-
-    public Purchase() {
-    }
 
     public Purchase(Long id, LocalDate purchaseDate, BigDecimal totalAmount, User createdBy,
                     String note, LocalDateTime createdAt, LocalDateTime updatedAt) {

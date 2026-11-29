@@ -91,7 +91,7 @@ public class TableServiceImpl implements TableService {
     @Transactional(readOnly = true)
     public TableResponse getTableById(Long id) {
         RestaurantTable table = tableRepository.findWithAreaById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Table not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Table not found with id: " + id));
 
         ServiceSession activeSession = sessionRepository
                 .findByTableIdAndStatus(table.getId(), ServiceSessionStatus.ACTIVE)
@@ -105,7 +105,7 @@ public class TableServiceImpl implements TableService {
     public TableResponse createTable(CreateTableRequest request) {
         // Lock Area first (Area -> Table ordering) to prevent race condition with area deactivation.
         Area area = areaRepository.findByIdForUpdate(request.getAreaId())
-                .orElseThrow(() -> new ResourceNotFoundException("Area not found with id: " + request.getAreaId()));
+                .orElseThrow(() -> new ResourceNotFoundException("AREA_NOT_FOUND", "Area not found with id: " + request.getAreaId()));
 
         if (!Boolean.TRUE.equals(area.getIsActive())) {
             throw new BusinessRuleException("Cannot assign table to an inactive area: " + area.getName(), "AREA_INACTIVE");
@@ -134,10 +134,10 @@ public class TableServiceImpl implements TableService {
     public TableResponse updateTable(Long id, UpdateTableRequest request) {
         // Lock Area before loading/modifying Table to keep consistent lock order (Area -> Table).
         Area targetArea = areaRepository.findByIdForUpdate(request.getAreaId())
-                .orElseThrow(() -> new ResourceNotFoundException("Area not found with id: " + request.getAreaId()));
+                .orElseThrow(() -> new ResourceNotFoundException("AREA_NOT_FOUND", "Area not found with id: " + request.getAreaId()));
 
         RestaurantTable table = tableRepository.findWithAreaById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Table not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Table not found with id: " + id));
 
         boolean isChangingArea = table.getArea() == null || !targetArea.getId().equals(table.getArea().getId());
         if (isChangingArea && !Boolean.TRUE.equals(targetArea.getIsActive())) {
@@ -177,7 +177,7 @@ public class TableServiceImpl implements TableService {
     @Transactional
     public TableResponse updateTableStatus(Long id, UpdateTableStatusRequest request) {
         RestaurantTable table = tableRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Table not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Table not found with id: " + id));
 
         // Ràng buộc nghiệp vụ: Không cho phép vô hiệu hóa bàn đang có phiên ACTIVE
         if (Boolean.FALSE.equals(request.getIsActive())) {
@@ -223,7 +223,7 @@ public class TableServiceImpl implements TableService {
         Set<Long> uniqueIds = new LinkedHashSet<>(request.getTableIds());
         List<RestaurantTable> tables = tableRepository.findByIdInOrderByIdAsc(uniqueIds);
         if (tables.size() != uniqueIds.size()) {
-            throw new ResourceNotFoundException("One or more tables were not found");
+            throw new ResourceNotFoundException("TABLE_NOT_FOUND", "One or more tables were not found");
         }
 
         boolean regenerate = Boolean.TRUE.equals(request.getRegenerate());

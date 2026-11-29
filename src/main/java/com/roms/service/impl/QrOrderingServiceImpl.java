@@ -124,7 +124,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
         Map<Long, Integer> totalQtyByItem = new LinkedHashMap<>();
         for (CreateOrderItemRequest line : request.getItems()) {
             if (!menuItemMap.containsKey(line.getMenuItemId())) {
-                throw new ResourceNotFoundException("Menu item not found with id: " + line.getMenuItemId());
+                throw new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + line.getMenuItemId());
             }
             totalQtyByItem.merge(line.getMenuItemId(), line.getQuantity(), Integer::sum);
         }
@@ -243,7 +243,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
         QrOrderRequest qrRequest = qrOrderRequestRepository.findByIdForUpdateWithDetails(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("QR order request not found with id: " + requestId));
+                .orElseThrow(() -> new ResourceNotFoundException("QR_ORDER_NOT_FOUND", "QR order request not found with id: " + requestId));
 
         if (qrRequest.getStatus() != QrOrderRequestStatus.PENDING_CONFIRMATION) {
             throw new BusinessRuleException(
@@ -257,7 +257,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
         }
 
         User staffUser = userRepository.findById(principal.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + principal.getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + principal.getId()));
 
         List<CreateOrderItemRequest> orderItems = qrRequest.getItems().stream()
                 .map(i -> CreateOrderItemRequest.builder()
@@ -294,7 +294,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
         QrOrderRequest qrRequest = qrOrderRequestRepository.findByIdForUpdateWithDetails(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("QR order request not found with id: " + requestId));
+                .orElseThrow(() -> new ResourceNotFoundException("QR_ORDER_NOT_FOUND", "QR order request not found with id: " + requestId));
 
         if (qrRequest.getStatus() != QrOrderRequestStatus.PENDING_CONFIRMATION) {
             throw new BusinessRuleException(
@@ -303,7 +303,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
         }
 
         User staffUser = userRepository.findById(principal.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + principal.getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + principal.getId()));
 
         qrRequest.setStatus(QrOrderRequestStatus.CANCELLED);
         qrRequest.setCancelledBy(staffUser);
@@ -332,7 +332,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
 
     private RestaurantTable requireActiveTable(String qrToken) {
         RestaurantTable table = tableRepository.findByQrToken(qrToken)
-                .orElseThrow(() -> new ResourceNotFoundException("Invalid or expired table QR code"));
+                .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Invalid or expired table QR code"));
         if (!Boolean.TRUE.equals(table.getIsActive())) {
             throw new BusinessRuleException(
                     "Table " + table.getTableCode() + " is currently inactive",

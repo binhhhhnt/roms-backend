@@ -78,7 +78,7 @@ public class AreaServiceImpl implements AreaService {
     @Transactional
     public AreaResponse updateArea(Long id, UpdateAreaRequest request) {
         Area area = areaRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Area not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("AREA_NOT_FOUND", "Area not found with id: " + id));
 
         String name = request.getName().trim();
         if (areaRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
@@ -101,7 +101,7 @@ public class AreaServiceImpl implements AreaService {
     public AreaResponse updateAreaStatus(Long id, UpdateAreaStatusRequest request) {
         // Lock Area before checking active tables to prevent concurrent table assignment race condition.
         Area area = areaRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Area not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("AREA_NOT_FOUND", "Area not found with id: " + id));
 
         long activeCount = tableRepository.countByAreaIdAndIsActiveTrue(id);
         if (Boolean.FALSE.equals(request.getIsActive()) && activeCount > 0) {

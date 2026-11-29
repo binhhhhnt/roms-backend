@@ -74,6 +74,46 @@ public class PrinterServiceImpl implements PrinterService {
         this.stompEventPublisher = stompEventPublisher;
     }
 
+    private void publishKitchenTicketToAgent(Long orderId, List<Long> itemIds, PrintJobEvent.JobType jobType) {
+        RestaurantSettingResponse settings = settingService.getSettings();
+        String printerName = settings.getReadyTicketPrinterName();
+        if (printerName == null || printerName.isBlank()) {
+            log.info("Kitchen ticket printer is not configured. Skipping Print Agent job for order id: {}", orderId);
+            return;
+        }
+        String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
+        Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
+        if (order == null) {
+            return;
+        }
+        List<OrderItem> items = (itemIds != null && !itemIds.isEmpty())
+                ? orderItemRepository.findAllByIdWithMenuItem(itemIds)
+                : orderItemRepository.findByOrderIdWithMenuItem(orderId);
+        if (items.isEmpty()) {
+            return;
+        }
+        String tableCode = order.getServiceSession() != null && order.getServiceSession().getTable() != null
+                ? order.getServiceSession().getTable().getTableCode()
+                : "N/A";
+        PrintJobEvent event = PrintJobEvent.builder()
+                .jobId(UUID.randomUUID().toString())
+                .type(jobType)
+                .printerName(printerName)
+                .paperSize(paperSize)
+                .tableCode(tableCode)
+                .orderId(order.getId())
+                .orderCreatedAt(order.getCreatedAt() != null ? order.getCreatedAt().format(DATE_TIME_FORMATTER) : null)
+                .items(items.stream()
+                        .map(i -> PrintJobEvent.PrintJobItemDto.builder()
+                                .itemName(i.getMenuItem() != null ? i.getMenuItem().getName() : "Món #" + i.getId())
+                                .quantity(i.getQuantity())
+                                .note(i.getNote())
+                                .build())
+                        .toList())
+                .build();
+        stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_PRINT_JOBS, event);
+    }
+
     private boolean isPrintAgentOnline() {
         return printAgentRegistryService != null
                 && stompEventPublisher != null
@@ -236,48 +276,20 @@ public class PrinterServiceImpl implements PrinterService {
     }
 
     @Override
+    public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds) {
+        if (isPrintAgentOnline()) {
+            publishKitchenTicketToAgent(orderId, orderItemIds, PrintJobEvent.JobType.KITCHEN_ORDER);
+        }
+    }
+
+    @Override
     public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds) {
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
             if (Boolean.FALSE.equals(settings.getPrintReadyTicket())) {
                 return;
             }
-            String printerName = settings.getReadyTicketPrinterName();
-            if (printerName == null || printerName.isBlank()) {
-                log.info("Kitchen ready ticket printer is not configured. Skipping Print Agent job for order id: {}", orderId);
-                return;
-            }
-            String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
-            Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
-            if (order == null) {
-                return;
-            }
-            List<OrderItem> items = (readyOrderItemIds != null && !readyOrderItemIds.isEmpty())
-                    ? orderItemRepository.findAllByIdWithMenuItem(readyOrderItemIds)
-                    : orderItemRepository.findByOrderIdWithMenuItem(orderId);
-            if (items.isEmpty()) {
-                return;
-            }
-            String tableCode = order.getServiceSession() != null && order.getServiceSession().getTable() != null
-                    ? order.getServiceSession().getTable().getTableCode()
-                    : "N/A";
-            PrintJobEvent event = PrintJobEvent.builder()
-                    .jobId(UUID.randomUUID().toString())
-                    .type(PrintJobEvent.JobType.KITCHEN_READY)
-                    .printerName(printerName)
-                    .paperSize(paperSize)
-                    .tableCode(tableCode)
-                    .orderId(order.getId())
-                    .orderCreatedAt(order.getCreatedAt() != null ? order.getCreatedAt().format(DATE_TIME_FORMATTER) : null)
-                    .items(items.stream()
-                            .map(i -> PrintJobEvent.PrintJobItemDto.builder()
-                                    .itemName(i.getMenuItem() != null ? i.getMenuItem().getName() : "Món #" + i.getId())
-                                    .quantity(i.getQuantity())
-                                    .note(i.getNote())
-                                    .build())
-                            .toList())
-                    .build();
-            stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_PRINT_JOBS, event);
+            publishKitchenTicketToAgent(orderId, readyOrderItemIds, PrintJobEvent.JobType.KITCHEN_READY);
             return;
         }
 

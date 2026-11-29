@@ -49,7 +49,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         User currentUser = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUserId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
 
         Expense expense = expenseMapper.toEntity(request, currentUser);
         Expense savedExpense = expenseRepository.save(expense);
@@ -62,10 +62,10 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Transactional
     public ExpenseResponse updateExpense(Long id, UpdateExpenseRequest request) {
         Expense expense = expenseRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("EXPENSE_NOT_FOUND", "Expense not found with id: " + id));
 
         if (expense.getCancelledAt() != null) {
-            throw new BusinessRuleException("Expense has already been cancelled and cannot be updated");
+            throw new BusinessRuleException("EXPENSE_ALREADY_CANCELLED", "Expense has already been cancelled and cannot be updated");
         }
 
         expenseMapper.updateEntity(expense, request);
@@ -79,17 +79,17 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Transactional
     public ExpenseResponse cancelExpense(Long id, CancelExpenseRequest request) {
         Expense expense = expenseRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("EXPENSE_NOT_FOUND", "Expense not found with id: " + id));
 
         if (expense.getCancelledAt() != null) {
-            throw new BusinessRuleException("Expense has already been cancelled");
+            throw new BusinessRuleException("EXPENSE_ALREADY_CANCELLED", "Expense has already been cancelled");
         }
 
         Long currentUserId = SecurityUtils.getCurrentUserId()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         User currentUser = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUserId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
 
         expense.setCancelledAt(LocalDateTime.now());
         expense.setCancelledBy(currentUser);
@@ -105,7 +105,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Transactional(readOnly = true)
     public ExpenseResponse getExpenseById(Long id) {
         Expense expense = expenseRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Expense not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("EXPENSE_NOT_FOUND", "Expense not found with id: " + id));
         return expenseMapper.toResponse(expense);
     }
 
@@ -118,14 +118,14 @@ public class ExpenseServiceImpl implements ExpenseService {
             Pageable pageable) {
 
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new BusinessRuleException("startDate cannot be after endDate");
+            throw new BusinessRuleException("INVALID_DATE_RANGE", "startDate cannot be after endDate");
         }
 
         String normalizedStatus = null;
         if (status != null && !status.trim().isEmpty()) {
             normalizedStatus = status.trim().toUpperCase();
             if (!normalizedStatus.equals("ALL") && !normalizedStatus.equals("ACTIVE") && !normalizedStatus.equals("CANCELLED")) {
-                throw new BusinessRuleException("Invalid status filter. Allowed values: ALL, ACTIVE, CANCELLED");
+                throw new BusinessRuleException("INVALID_EXPENSE_STATUS_FILTER", "Invalid status filter. Allowed values: ALL, ACTIVE, CANCELLED");
             }
         }
 

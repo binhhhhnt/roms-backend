@@ -3,27 +3,35 @@ package com.roms.controller;
 import com.roms.common.ApiResponse;
 import com.roms.common.PageResponse;
 import com.roms.dto.response.CategoryResponse;
+import com.roms.dto.response.ExcelImportResultResponse;
 import com.roms.dto.request.CategoryWriteRequest;
+import com.roms.service.CategoryExcelService;
+import com.roms.service.CategoryService;
 import jakarta.validation.Valid;
 import java.net.URI;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import com.roms.service.CategoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/categories")
 @RequiredArgsConstructor
 public class CategoryController {
     private final CategoryService categoryService;
+    private final CategoryExcelService excelService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<CategoryResponse>> createCategory(
@@ -48,5 +56,32 @@ public class CategoryController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<CategoryResponse>> getCategory(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("Category retrieved successfully", categoryService.getCategory(id)));
+    }
+
+    @GetMapping("/excel/template")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<byte[]> downloadTemplate() {
+        byte[] content = excelService.generateTemplate();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=categories_template.xlsx")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
+    }
+
+    @GetMapping("/excel/export")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<byte[]> exportCategories() {
+        byte[] content = excelService.exportCategories();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=categories_export.xlsx")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
+    }
+
+    @PostMapping(value = "/excel/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<ApiResponse<ExcelImportResultResponse>> importCategories(@RequestParam("file") MultipartFile file) {
+        var result = excelService.importCategories(file);
+        return ResponseEntity.ok(ApiResponse.success("Import categories completed", result));
     }
 }

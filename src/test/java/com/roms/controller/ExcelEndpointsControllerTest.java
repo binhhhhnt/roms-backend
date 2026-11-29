@@ -138,34 +138,5 @@ class ExcelEndpointsControllerTest {
                 .andExpect(jsonPath("$.data.totalRows").value(2))
                 .andExpect(jsonPath("$.data.errorCount").value(0));
     }
-
-    @Test
-    @DisplayName("OWNER can import ingredients from generated template")
-    void ownerCanImportIngredientsFromTemplate() throws Exception {
-        String token = loginAndGetToken("owner", "Password@123");
-
-        // 1. Download template bytes
-        MvcResult templateResult = mockMvc.perform(get("/api/ingredients/excel/template")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        byte[] templateBytes = templateResult.getResponse().getContentAsByteArray();
-
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "ingredients_template.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                templateBytes
-        );
-
-        // 2. Upload template (has 2 example ingredients)
-        mockMvc.perform(multipart("/api/ingredients/excel/import")
-                        .file(file)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.totalRows").value(2))
-                .andExpect(jsonPath("$.data.errorCount").value(0));
-    }
 }
 

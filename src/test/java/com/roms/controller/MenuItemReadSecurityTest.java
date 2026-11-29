@@ -135,7 +135,7 @@ class MenuItemReadSecurityTest {
         activeSession(); menu.setStatus(MenuItemStatus.DISCONTINUED);
         when(menus.findCatalogById(8L)).thenReturn(Optional.of(menu));
         mvc.perform(get("/api/menu-items/8").header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("MENU_ITEM_NOT_FOUND"));
         verifyNoInteractions(images, availability);
     }
     @Test void badQuantityIdAndSortReturn400AfterAuthentication() throws Exception {

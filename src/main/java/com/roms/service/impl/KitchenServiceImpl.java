@@ -76,7 +76,7 @@ public class KitchenServiceImpl implements KitchenService {
     @Transactional(readOnly = true)
     public KitchenOrderResponse getKitchenOrderById(Long id) {
         Order order = orderRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
 
         return mapToKitchenOrderResponse(order);
     }
@@ -93,7 +93,7 @@ public class KitchenServiceImpl implements KitchenService {
         }
 
         Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
         refreshEntity(order);
 
         if (order.getStatus() != OrderStatus.PENDING) {
@@ -121,7 +121,7 @@ public class KitchenServiceImpl implements KitchenService {
         }
 
         Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
         refreshEntity(order);
 
         boolean orderStatusChanged = false;
@@ -160,7 +160,7 @@ public class KitchenServiceImpl implements KitchenService {
         }
 
         Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
         refreshEntity(order);
 
         List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(id);
@@ -199,14 +199,14 @@ public class KitchenServiceImpl implements KitchenService {
 
         // Lock parent order first to prevent deadlock
         orderRepository.findByIdForUpdate(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
 
         OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
         refreshEntity(item);
 
         if (!item.getOrder().getId().equals(orderId)) {
-            throw new ResourceNotFoundException("Order item #" + itemId + " does not belong to Order #" + orderId);
+            throw new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item #" + itemId + " does not belong to Order #" + orderId);
         }
 
         OrderItemStatus currentStatus = item.getStatus();
@@ -336,7 +336,7 @@ public class KitchenServiceImpl implements KitchenService {
     @Transactional(readOnly = true)
     public void printReadyTicket(Long orderId) {
         orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
         List<Long> readyItemIds = orderItemRepository.findByOrderId(orderId).stream()
                 .filter(i -> i.getStatus() == OrderItemStatus.READY)
                 .map(OrderItem::getId)
@@ -350,13 +350,13 @@ public class KitchenServiceImpl implements KitchenService {
     @Transactional(readOnly = true)
     public void printOrderTicket(Long orderId) {
         orderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
         List<Long> activeItemIds = orderItemRepository.findByOrderId(orderId).stream()
                 .filter(i -> i.getStatus() == OrderItemStatus.PENDING || i.getStatus() == OrderItemStatus.COOKING)
                 .map(OrderItem::getId)
                 .toList();
         if (!activeItemIds.isEmpty()) {
-            printerService.printKitchenReadyTicket(orderId, activeItemIds);
+            printerService.printKitchenOrderTicket(orderId, activeItemIds);
         }
     }
 }

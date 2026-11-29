@@ -186,7 +186,7 @@ public class DashboardServiceImpl implements DashboardService {
         LocalDate start = (startDate != null) ? startDate : end.minusDays(30);
 
         if (start.isAfter(end)) {
-            throw new BusinessRuleException("startDate cannot be after endDate");
+            throw new BusinessRuleException("INVALID_DATE_RANGE", "startDate cannot be after endDate");
         }
 
         LocalDateTime startDateTime = start.atStartOfDay();

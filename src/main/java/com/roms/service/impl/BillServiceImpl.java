@@ -55,6 +55,7 @@ public class BillServiceImpl implements BillService {
         public BillPreviewResponse getBillPreview(Long sessionId) {
                 ServiceSession session = sessionRepository.findByIdWithDetails(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -114,7 +115,8 @@ public class BillServiceImpl implements BillService {
 
                 BigDecimal subtotal = previewItems.stream()
                                 .map(BillPreviewItemDto::getSubtotal)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                                .setScale(0, RoundingMode.HALF_UP);
 
                 boolean menuPriceIncludesVat = restaurantSettingService.isMenuPriceIncludesVat();
                 List<TaxBreakdownDto> taxBreakdowns = new ArrayList<>();
@@ -193,12 +195,14 @@ public class BillServiceImpl implements BillService {
 
                 User createdByUser = userRepository.findById(principal.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
                                                 "User not found with id: " + principal.getId()));
 
                 // Pessimistic write lock on service session to prevent double-checkout race
                 // conditions
                 ServiceSession session = sessionRepository.findByIdForUpdate(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -249,6 +253,7 @@ public class BillServiceImpl implements BillService {
                         BigDecimal itemSubtotal = oi.getUnitPrice().multiply(BigDecimal.valueOf(effectiveQty));
                         subtotal = subtotal.add(itemSubtotal);
                 }
+                subtotal = subtotal.setScale(0, RoundingMode.HALF_UP);
 
                 boolean menuPriceIncludesVat = restaurantSettingService.isMenuPriceIncludesVat();
                 BigDecimal totalTax = BigDecimal.ZERO;
@@ -355,7 +360,7 @@ public class BillServiceImpl implements BillService {
                 BigDecimal rawTotal = amountBeforeDiscount.subtract(discountAmount)
                                 .add(surchargeAmount)
                                 .max(BigDecimal.ZERO);
-                BigDecimal totalAmount = roundToNearestThousand(rawTotal);
+                BigDecimal totalAmount = rawTotal.setScale(0, RoundingMode.HALF_UP);
 
                 // Validate Payments
                 if (request.getPayments() == null || request.getPayments().isEmpty()) {
@@ -476,7 +481,7 @@ public class BillServiceImpl implements BillService {
         @Transactional(readOnly = true)
         public BillResponse getBillById(Long id) {
                 Bill bill = billRepository.findByIdWithDetails(id)
-                                .orElseThrow(() -> new ResourceNotFoundException("Bill not found with id: " + id));
+                                .orElseThrow(() -> new ResourceNotFoundException("BILL_NOT_FOUND", "Bill not found with id: " + id));
                 return mapToBillResponse(bill);
         }
 
@@ -485,6 +490,7 @@ public class BillServiceImpl implements BillService {
         public BillResponse getBillBySessionId(Long sessionId) {
                 Bill bill = billRepository.findByServiceSessionId(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "BILL_NOT_FOUND",
                                                 "Bill not found for session id: " + sessionId));
                 return mapToBillResponse(bill);
         }
@@ -596,13 +602,5 @@ public class BillServiceImpl implements BillService {
                                 .openedAt(openedAt)
                                 .closedAt(closedAt)
                                 .build();
-        }
-
-        private static BigDecimal roundToNearestThousand(BigDecimal amount) {
-                if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-                        return BigDecimal.ZERO;
-                }
-                return amount.divide(BigDecimal.valueOf(1000), 0, RoundingMode.HALF_UP)
-                                .multiply(BigDecimal.valueOf(1000));
         }
 }

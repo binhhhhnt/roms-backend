@@ -26,5 +26,7 @@ public interface PrinterService {
      * @param readyOrderItemIds IDs of items marked READY
      */
     void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds);
+
+    void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds);
 }
 

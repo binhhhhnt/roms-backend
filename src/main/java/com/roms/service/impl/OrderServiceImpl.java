@@ -77,6 +77,7 @@ public class OrderServiceImpl implements OrderService {
 
         ServiceSession session = serviceSessionRepository.findById(request.getSessionId())
                 .orElseThrow(() -> new ResourceNotFoundException(
+                        "SERVICE_SESSION_NOT_FOUND",
                         "Service session not found with id: " + request.getSessionId()));
 
         if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -95,8 +96,9 @@ public class OrderServiceImpl implements OrderService {
 
         for (CreateOrderItemRequest line : request.getItems()) {
             MenuItem menuItem = menuItemMap.computeIfAbsent(line.getMenuItemId(),
-                    id -> menuItemRepository.findByIdAndIsDeletedFalse(id)
-                            .orElseThrow(() -> new ResourceNotFoundException("Menu item not found with id: " + id)));
+                    id -> menuItemRepository.findById(id)
+                            .filter(m -> !Boolean.TRUE.equals(m.getIsDeleted()))
+                            .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + id)));
 
             if (menuItem.getStatus() != MenuItemStatus.AVAILABLE) {
                 throw new BusinessRuleException("MENU_ITEM_UNAVAILABLE",
@@ -126,7 +128,7 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, Ingredient> lockedIngredients = new LinkedHashMap<>();
         for (Long ingId : sortedIngIds) {
             Ingredient ing = ingredientRepository.findByIdForUpdate(ingId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + ingId));
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + ingId));
             refreshEntity(ing);
             lockedIngredients.put(ingId, ing);
         }
@@ -186,7 +188,7 @@ public class OrderServiceImpl implements OrderService {
 
         // 4. Persist Order
         User creator = userRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUser.getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUser.getId()));
 
         Order order = Order.builder()
                 .serviceSession(session)
@@ -255,7 +257,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long id) {
         Order order = orderRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
 
         List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(order.getId());
         return mapToOrderResponse(order, items);
@@ -321,7 +323,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse cancelOrder(Long id, CancelOrderRequest request) {
         Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
         refreshEntity(order);
 
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
@@ -363,11 +365,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderItemResponse cancelOrderItem(Long orderId, Long itemId, CancelOrderItemRequest request) {
         OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
         refreshEntity(item);
 
         if (!item.getOrder().getId().equals(orderId)) {
-            throw new ResourceNotFoundException("Order item #" + itemId + " does not belong to Order #" + orderId);
+            throw new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item #" + itemId + " does not belong to Order #" + orderId);
         }
 
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
@@ -439,7 +441,7 @@ public class OrderServiceImpl implements OrderService {
 
         if (allCancelled && parentOrder.getStatus() == OrderStatus.PENDING) {
             parentOrder.setStatus(OrderStatus.CANCELLED);
-            parentOrder.setTerminationReason("All items cancelled");
+            parentOrder.setTerminationReason("Tất cả món ăn đã bị hủy");
             parentOrder.setTerminatedBy(canceller);
             parentOrder.setTerminatedAt(LocalDateTime.now());
             orderRepository.save(parentOrder);
@@ -464,15 +466,15 @@ public class OrderServiceImpl implements OrderService {
         }
 
         Order order = orderRepository.findByIdForUpdate(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
         refreshEntity(order);
 
         OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
         refreshEntity(item);
 
         if (!item.getOrder().getId().equals(orderId)) {
-            throw new ResourceNotFoundException("Order item #" + itemId + " does not belong to Order #" + orderId);
+            throw new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item #" + itemId + " does not belong to Order #" + orderId);
         }
 
         if (item.getStatus() != OrderItemStatus.READY) {
@@ -551,7 +553,7 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, Ingredient> lockedIngredients = new LinkedHashMap<>();
         for (Long ingId : ingIdsToRestore) {
             Ingredient ing = ingredientRepository.findByIdForUpdate(ingId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + ingId));
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + ingId));
             refreshEntity(ing);
             lockedIngredients.put(ingId, ing);
         }
@@ -654,7 +656,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public List<DirectSaleItemDto> getSessionDirectSaleItems(Long sessionId) {
         if (!serviceSessionRepository.existsById(sessionId)) {
-            throw new ResourceNotFoundException("Service session not found with id: " + sessionId);
+            throw new ResourceNotFoundException("SERVICE_SESSION_NOT_FOUND", "Service session not found with id: " + sessionId);
         }
         List<OrderItem> items = orderItemRepository.findDirectSaleItemsBySessionId(sessionId);
         return items.stream().map(this::mapToDirectSaleItemDto).toList();
@@ -672,7 +674,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         ServiceSession session = serviceSessionRepository.findByIdForUpdate(sessionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Service session not found with id: " + sessionId));
+                .orElseThrow(() -> new ResourceNotFoundException("SERVICE_SESSION_NOT_FOUND", "Service session not found with id: " + sessionId));
         refreshEntity(session);
 
         if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -700,7 +702,7 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toMap(OrderItem::getId, item -> item));
 
         if (itemMap.size() != itemIds.size()) {
-            throw new ResourceNotFoundException("One or more order items not found");
+            throw new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "One or more order items not found");
         }
 
         // Map request target returned qty by orderItemId
@@ -783,7 +785,7 @@ public class OrderServiceImpl implements OrderService {
         if (!sortedIngIds.isEmpty()) {
             List<Ingredient> ingList = ingredientRepository.findAllByIdInForUpdate(sortedIngIds);
             if (ingList.size() != sortedIngIds.size()) {
-                throw new ResourceNotFoundException("One or more ingredients not found");
+                throw new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "One or more ingredients not found");
             }
             for (Ingredient ing : ingList) {
                 refreshEntity(ing);

@@ -1,8 +1,5 @@
 package com.roms.service;
 
-import com.roms.dto.response.ExcelImportResultResponse;
-import org.springframework.web.multipart.MultipartFile;
-
 public interface IngredientExcelService {
 
     /**
@@ -18,14 +15,5 @@ public interface IngredientExcelService {
      * @return mảng byte của file Excel
      */
     byte[] exportIngredients();
-
-    /**
-     * Nhập danh sách nguyên liệu từ file Excel (.xlsx).
-     * Cập nhật thông tin nếu trùng tên nguyên liệu.
-     *
-     * @param file file Excel upload
-     * @return kết quả import tổng hợp (số lượng thêm mới, cập nhật, lỗi)
-     */
-    ExcelImportResultResponse importIngredients(MultipartFile file);
 }
 

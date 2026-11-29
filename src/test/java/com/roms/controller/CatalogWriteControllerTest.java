@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class CatalogWriteControllerTest {
     private CategoryService categories;
+    private CategoryExcelService categoryExcel;
     private MenuItemService menus;
     private MenuItemExcelService menuExcel;
     private MenuItemImageService images;
@@ -21,10 +22,11 @@ class CatalogWriteControllerTest {
 
     @BeforeEach void setUp() {
         categories = mock(CategoryService.class);
+        categoryExcel = mock(CategoryExcelService.class);
         menus = mock(MenuItemService.class);
         menuExcel = mock(MenuItemExcelService.class);
         images = mock(MenuItemImageService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(categories), new MenuItemController(menus, menuExcel), new MenuItemImageController(images))
+        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(categories, categoryExcel), new MenuItemController(menus, menuExcel), new MenuItemImageController(images))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
