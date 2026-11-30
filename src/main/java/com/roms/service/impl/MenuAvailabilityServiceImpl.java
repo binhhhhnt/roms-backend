@@ -36,6 +36,7 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
 
     private final MenuItemRepository menuItemRepository;
     private final RecipeItemRepository recipeItemRepository;
+    private final com.roms.service.MenuContextCacheService menuContextCacheService;
     private final StompEventPublisher stompEventPublisher;
 
     @Override
@@ -81,6 +82,7 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
         MenuItem saved = menuItemRepository.save(menuItem);
 
         // Invalidate Gemini menu context cache in Redis strictly after commit
+        menuContextCacheService.invalidateMenuContext();
         stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_MENU, Map.of(
                 "type", "MENU_STATUS_CHANGED",
                 "menuItemId", saved.getId(),

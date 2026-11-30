@@ -49,7 +49,7 @@ class MenuItemReadServiceTest {
     @Test void tabletListUsesDatabaseVisibilityBeforePaginationAndBatchImages() {
         var item = item(8L, true, MenuItemStatus.AVAILABLE);
         var insertionOrder = PageRequest.of(0, 20, Sort.by("id"));
-        when(menus.findCatalog(3L, EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE), true, true, insertionOrder)).thenReturn(new PageImpl<>(List.of(item), insertionOrder, 1));
+        when(menus.findCatalog(3L, EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE), null, true, true, insertionOrder)).thenReturn(new PageImpl<>(List.of(item), insertionOrder, 1));
         var first = MenuItemImage.builder().id(11L).menuItem(item).displayOrder(0).imageUrl("https://example.com/1").build();
         var second = MenuItemImage.builder().id(12L).menuItem(item).displayOrder(1).imageUrl("https://example.com/2").build();
         when(images.findCatalogImages(List.of(8L))).thenReturn(List.of(first, second));
@@ -68,10 +68,10 @@ class MenuItemReadServiceTest {
     @Test void ownerDefaultOrderPutsLaterItemsAfterExistingItemsAcrossPages() {
         authenticate(UserRole.OWNER);
         var expected = PageRequest.of(2, 20, Sort.by("id"));
-        when(menus.findCatalog(null, EnumSet.allOf(MenuItemStatus.class), false, false, expected))
+        when(menus.findCatalog(null, EnumSet.allOf(MenuItemStatus.class), null, false, false, expected))
                 .thenReturn(new PageImpl<>(List.of(), expected, 40));
         service.getMenuItems(null, null, 1, PageRequest.of(2, 20));
-        verify(menus).findCatalog(null, EnumSet.allOf(MenuItemStatus.class), false, false, expected);
+        verify(menus).findCatalog(null, EnumSet.allOf(MenuItemStatus.class), null, false, false, expected);
     }
     @Test void ownerAndInventoryKeepDiscontinuedAndInactiveCategoryAccess() {
         when(menus.findCatalogById(8L)).thenReturn(Optional.of(item(8L, false, MenuItemStatus.DISCONTINUED)));
@@ -105,7 +105,7 @@ class MenuItemReadServiceTest {
     @Test void staffListCapsSizeAndAppendsStableIdSort() {
         authenticate(UserRole.OWNER);
         var normalized = PageRequest.of(2, 100, Sort.by(Sort.Order.desc("price"), Sort.Order.asc("id")));
-        when(menus.findCatalog(null, EnumSet.allOf(MenuItemStatus.class), false, false, normalized)).thenReturn(new PageImpl<>(List.of(), normalized, 0));
+        when(menus.findCatalog(null, EnumSet.allOf(MenuItemStatus.class), null, false, false, normalized)).thenReturn(new PageImpl<>(List.of(), normalized, 0));
         var result = service.getMenuItems(null, null, 1, PageRequest.of(2, 500, Sort.by(Sort.Order.desc("price"))));
         assertThat(result.getSize()).isEqualTo(100);
         assertThat(result.getPage()).isEqualTo(2);
@@ -124,7 +124,7 @@ class MenuItemReadServiceTest {
     }
     @Test void groupsImagesPerMenuAndUsesEmptyArrayForNoImages() {
         var first = item(8L, true, MenuItemStatus.AVAILABLE); var second = item(9L, true, MenuItemStatus.AVAILABLE);
-        when(menus.findCatalog(null, EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE), true, true, page)).thenReturn(new PageImpl<>(List.of(first, second), page, 2));
+        when(menus.findCatalog(null, EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE), null, true, true, page)).thenReturn(new PageImpl<>(List.of(first, second), page, 2));
         when(images.findCatalogImages(List.of(8L, 9L))).thenReturn(List.of(MenuItemImage.builder().id(12L).menuItem(second).imageUrl("https://example.com/2").displayOrder(0).build()));
         when(availability.checkSellability(anyLong(), eq(1))).thenReturn(sellability(true, 1));
         var result = service.getMenuItems(null, null, 1, page);
@@ -164,10 +164,10 @@ class MenuItemReadServiceTest {
                 case OWNER, INVENTORY_STAFF -> EnumSet.allOf(MenuItemStatus.class);
                 case SERVICE_STAFF, KITCHEN_STAFF, TABLE_ACCOUNT -> EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
             };
-            when(menus.findCatalog(3L, expected, role == UserRole.TABLE_ACCOUNT, requireBom, page))
+            when(menus.findCatalog(3L, expected, null, role == UserRole.TABLE_ACCOUNT, requireBom, page))
                     .thenReturn(new PageImpl<>(List.of(), page, 0));
             service.getMenuItems(3L, null, 1, page);
-            verify(menus).findCatalog(3L, expected, role == UserRole.TABLE_ACCOUNT, requireBom, page);
+            verify(menus).findCatalog(3L, expected, null, role == UserRole.TABLE_ACCOUNT, requireBom, page);
             clearInvocations(menus);
         }
         verifyNoInteractions(images, availability);
@@ -183,10 +183,10 @@ class MenuItemReadServiceTest {
                         || (status == MenuItemStatus.AVAILABLE)
                         || (status == MenuItemStatus.TEMPORARILY_UNAVAILABLE);
                 if (!permitted) continue;
-                when(menus.findCatalog(3L, EnumSet.of(status), role == UserRole.TABLE_ACCOUNT, requireBom, requestedPage))
+                when(menus.findCatalog(3L, EnumSet.of(status), null, role == UserRole.TABLE_ACCOUNT, requireBom, requestedPage))
                         .thenReturn(new PageImpl<>(List.of(), requestedPage, 0));
                 service.getMenuItems(3L, status, 2, requestedPage);
-                verify(menus).findCatalog(3L, EnumSet.of(status), role == UserRole.TABLE_ACCOUNT, requireBom, requestedPage);
+                verify(menus).findCatalog(3L, EnumSet.of(status), null, role == UserRole.TABLE_ACCOUNT, requireBom, requestedPage);
                 clearInvocations(menus);
             }
         }

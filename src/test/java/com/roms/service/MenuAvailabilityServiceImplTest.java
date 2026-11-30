@@ -215,7 +215,7 @@ class MenuAvailabilityServiceImplTest {
 
         assertThatThrownBy(() -> menuAvailabilityService.updateMenuStatus(1L, new UpdateMenuStatusRequest(MenuItemStatus.AVAILABLE)))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("đã hết hoặc không đủ");
+                .hasMessageContaining("Insufficient stock for ingredient");
     }
 
     @Test
