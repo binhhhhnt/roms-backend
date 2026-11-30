@@ -12,10 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@lombok.NoArgsConstructor
 public class RestaurantTable {
-
-    public RestaurantTable() {
-    }
 
     public RestaurantTable(Long id, String tableCode, Integer capacity, Area area,
                            Boolean isActive, LocalDateTime createdAt, LocalDateTime updatedAt) {

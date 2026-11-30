@@ -113,6 +113,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 2. Tìm kiếm bàn ăn trong cơ sở dữ liệu
                 RestaurantTable table = tableRepository.findById(tableId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "TABLE_NOT_FOUND",
                                                 "Table not found with id: " + tableId));
 
                 // 3. Kiểm tra bàn ăn có đang hoạt động hay đang ngừng phục vụ
@@ -154,6 +155,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 6. Lấy thực thể User mở phiên phục vụ để gán vào quan hệ audit
                 User openedByUser = userRepository.findById(principal.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
                                                 "User not found with id: " + principal.getId()));
 
                 // 7. Tạo mới và lưu phiên phục vụ
@@ -216,6 +218,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 2. Tìm kiếm phiên phục vụ kèm thông tin bàn và tài khoản liên quan
                 ServiceSession session = sessionRepository.findByIdWithDetails(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 // 3. Kiểm tra trạng thái phiên: chỉ được đóng phiên đang ACTIVE
@@ -248,6 +251,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 6. Ghi nhận người đóng và thời điểm đóng phiên
                 User closedByUser = userRepository.findById(principal.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
                                                 "User not found with id: " + principal.getId()));
 
                 session.setStatus(ServiceSessionStatus.CLOSED);
@@ -289,6 +293,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
         public ServiceSessionResponse getSessionById(Long sessionId) {
                 ServiceSession session = sessionRepository.findByIdWithDetails(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
                 return tableMapper.toSessionResponse(session);
         }
@@ -365,6 +370,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 2. Tìm kiếm phiên phục vụ cần chuyển
                 ServiceSession session = sessionRepository.findByIdWithDetails(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 // 3. Chỉ được chuyển phiên đang ACTIVE
@@ -387,6 +393,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 // 5. Kiểm tra bàn đích có tồn tại và đang hoạt động không
                 RestaurantTable toTable = tableRepository.findById(toTableId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "TABLE_NOT_FOUND",
                                                 "Target table not found with id: " + toTableId));
 
                 if (!Boolean.TRUE.equals(toTable.getIsActive())) {
@@ -418,6 +425,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
 
                 User transferredByUser = userRepository.findById(principal.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
                                                 "User not found with id: " + principal.getId()));
 
                 // 7. Ghi nhận lịch sử chuyển bàn

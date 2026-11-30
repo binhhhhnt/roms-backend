@@ -22,10 +22,6 @@ import java.util.Optional;
 @Repository
 public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
 
-    @EntityGraph(attributePaths = "category")
-    @Query("select m from MenuItem m where m.isDeleted = false")
-    List<MenuItem> findAllForExcelImport();
-
     boolean existsByCategoryId(Long categoryId);
 
     boolean existsByCategoryIdAndIsDeletedFalse(Long categoryId);
@@ -33,13 +29,24 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
     @EntityGraph(attributePaths = {"category", "taxCategory"})
     @Query("select m from MenuItem m where m.isDeleted = false and m.category.isDeleted = false "
             + "and (:categoryId is null or m.category.id = :categoryId) "
-            + "and m.status in :statuses and (:onlyActiveCategories = false or m.category.isActive = true) "
+            + "and m.status in :statuses "
+            + "and (:search is null or lower(m.name) like lower(concat('%', cast(:search as string), '%'))) "
+            + "and (:onlyActiveCategories = false or m.category.isActive = true) "
             + "and (:requireBom = false or exists (select 1 from RecipeItem r where r.menuItem = m))")
     Page<MenuItem> findCatalog(@Param("categoryId") Long categoryId,
                              @Param("statuses") Collection<MenuItemStatus> statuses,
+                             @Param("search") String search,
                              @Param("onlyActiveCategories") boolean onlyActiveCategories,
                              @Param("requireBom") boolean requireBom,
                              Pageable pageable);
+
+    default Page<MenuItem> findCatalog(Long categoryId,
+                                     Collection<MenuItemStatus> statuses,
+                                     boolean onlyActiveCategories,
+                                     boolean requireBom,
+                                     Pageable pageable) {
+        return findCatalog(categoryId, statuses, null, onlyActiveCategories, requireBom, pageable);
+    }
 
     @EntityGraph(attributePaths = {"category", "taxCategory"})
     @Query("select m from MenuItem m where m.id = :id and m.isDeleted = false and m.category.isDeleted = false")

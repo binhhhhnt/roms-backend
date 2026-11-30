@@ -5,7 +5,6 @@ import com.roms.common.PageResponse;
 import com.roms.dto.request.CreateIngredientRequest;
 import com.roms.dto.request.ImportIngredientsRequest;
 import com.roms.dto.request.UpdateIngredientRequest;
-import com.roms.dto.response.ExcelImportResultResponse;
 import com.roms.dto.response.IngredientResponse;
 import com.roms.service.IngredientExcelService;
 import com.roms.service.IngredientService;
@@ -20,7 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -107,12 +105,5 @@ public class IngredientController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=ingredients_export.xlsx")
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(content);
-    }
-
-    @PostMapping(value = "/excel/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
-    public ResponseEntity<ApiResponse<ExcelImportResultResponse>> importIngredients(@RequestParam("file") MultipartFile file) {
-        var result = excelService.importIngredients(file);
-        return ResponseEntity.ok(ApiResponse.success("Import ingredients completed", result));
     }
 }

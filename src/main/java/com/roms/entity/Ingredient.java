@@ -13,10 +13,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@lombok.NoArgsConstructor
 public class Ingredient {
-
-    public Ingredient() {
-    }
 
     public Ingredient(Long id, String name, String unit, BigDecimal currentStock,
                       BigDecimal minimumStock, Boolean isActive, LocalDateTime createdAt, LocalDateTime updatedAt) {

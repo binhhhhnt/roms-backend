@@ -76,6 +76,7 @@ public class OrderServiceImpl implements OrderService {
 
         ServiceSession session = serviceSessionRepository.findById(request.getSessionId())
                 .orElseThrow(() -> new ResourceNotFoundException(
+                        "SERVICE_SESSION_NOT_FOUND",
                         "Service session not found with id: " + request.getSessionId()));
 
         if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -102,11 +103,15 @@ public class OrderServiceImpl implements OrderService {
 
         for (CreateOrderItemRequest line : request.getItems()) {
             MenuItem menuItem = menuItemMap.computeIfAbsent(line.getMenuItemId(), id -> menuItemRepository.findByIdAndIsDeletedFalse(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Menu item not found with id: " + id)));
+                    .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + id)));
 
             if (menuItem.getStatus() != MenuItemStatus.AVAILABLE) {
                 throw new BusinessRuleException("MENU_ITEM_UNAVAILABLE",
-                        "Menu item '" + menuItem.getName() + "' is currently " + menuItem.getStatus());
+                        "Menu item '" + menuItem.getName() + "' is currently " + menuItem.getStatus(),
+                        Map.of(
+                                "menuItemId", menuItem.getId(),
+                                "name", menuItem.getName(),
+                                "status", menuItem.getStatus().name()));
             }
 
             List<RecipeItem> recipes = recipeMap.computeIfAbsent(menuItem.getId(),

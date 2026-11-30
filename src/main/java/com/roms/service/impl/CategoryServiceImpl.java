@@ -48,7 +48,7 @@ public class CategoryServiceImpl implements CategoryService {
         CatalogAccess.requireOwner();
         if (id == null || id <= 0) throw new ValidationException("Category id must be positive");
         Category category = categoryRepository.findByIdAndIsDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("CATEGORY_NOT_FOUND", "Category not found"));
         categoryMapper.updateEntity(request, category);
         Category saved = categoryRepository.save(category);
         invalidator.afterCommit();
@@ -57,11 +57,21 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public PageResponse<CategoryResponse> getCategories(Pageable pageable) {
+        return getCategories(pageable, null, null);
+    }
+
+    @Override
+    public PageResponse<CategoryResponse> getCategories(Pageable pageable, String search, Boolean isActive) {
         UserRole role = currentRole();
         Pageable normalized = normalizePageable(pageable);
-        Page<Category> categories = role == UserRole.TABLE_ACCOUNT
-                ? categoryRepository.findByIsActiveTrueAndIsDeletedFalse(normalized)
-                : categoryRepository.findAllByIsDeletedFalse(normalized);
+        if (role == UserRole.TABLE_ACCOUNT) {
+            Page<Category> categories = categoryRepository.findByIsActiveTrueAndIsDeletedFalse(normalized);
+            return PageResponse.from(categories, categoryMapper::toResponse);
+        }
+        String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
+        Page<Category> categories = (normalizedSearch == null && isActive == null)
+                ? categoryRepository.findAllByIsDeletedFalse(normalized)
+                : categoryRepository.searchCategories(normalizedSearch, isActive, normalized);
         return PageResponse.from(categories, categoryMapper::toResponse);
     }
 
@@ -73,7 +83,7 @@ public class CategoryServiceImpl implements CategoryService {
         }
         Category category = categoryRepository.findByIdAndIsDeletedFalse(id)
                 .filter(value -> role != UserRole.TABLE_ACCOUNT || Boolean.TRUE.equals(value.getIsActive()))
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("CATEGORY_NOT_FOUND", "Category not found"));
         return categoryMapper.toResponse(category);
     }
 

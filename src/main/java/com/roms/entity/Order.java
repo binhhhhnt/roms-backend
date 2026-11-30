@@ -13,10 +13,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@lombok.NoArgsConstructor
 public class Order {
-
-    public Order() {
-    }
 
     public Order(Long id, ServiceSession serviceSession, User createdBy, OrderStatus status,
                  String terminationReason, User terminatedBy, LocalDateTime terminatedAt,

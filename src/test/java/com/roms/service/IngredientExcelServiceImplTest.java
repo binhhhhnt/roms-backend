@@ -1,6 +1,5 @@
 package com.roms.service;
 
-import com.roms.dto.response.ExcelImportResultResponse;
 import com.roms.entity.Ingredient;
 import com.roms.repository.IngredientRepository;
 import com.roms.service.impl.IngredientExcelServiceImpl;
@@ -15,17 +14,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,7 +58,7 @@ class IngredientExcelServiceImplTest {
             Row headerRow = sheet.getRow(0);
             assertThat(headerRow.getCell(0).getStringCellValue()).contains("Tên nguyên liệu");
             assertThat(headerRow.getCell(1).getStringCellValue()).contains("Đơn vị tính");
-            assertThat(headerRow.getCell(2).getStringCellValue()).contains("Tồn kho");
+            assertThat(headerRow.getCell(2).getStringCellValue()).contains("Mức tồn tối thiểu");
         }
     }
 
@@ -84,53 +79,5 @@ class IngredientExcelServiceImplTest {
             assertThat(dataRow.getCell(2).getNumericCellValue()).isEqualTo(10.0);
             assertThat(dataRow.getCell(3).getNumericCellValue()).isEqualTo(3.0);
         }
-    }
-
-    @Test
-    @DisplayName("importIngredients creates new ingredient and updates existing ingredient on duplicate name")
-    void importIngredientsSuccessfully() throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (Workbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("Import");
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("Tên nguyên liệu (*)");
-            header.createCell(1).setCellValue("Đơn vị tính (*)");
-            header.createCell(2).setCellValue("Tồn kho ban đầu / hiện tại");
-            header.createCell(3).setCellValue("Định mức tồn tối thiểu");
-
-            // Row 1: Existing ingredient to update
-            Row row1 = sheet.createRow(1);
-            row1.createCell(0).setCellValue("Thịt bò thăn");
-            row1.createCell(1).setCellValue("kg");
-            row1.createCell(2).setCellValue(20.0);
-            row1.createCell(3).setCellValue(5.0);
-
-            // Row 2: New ingredient to insert
-            Row row2 = sheet.createRow(2);
-            row2.createCell(0).setCellValue("Hành tây");
-            row2.createCell(1).setCellValue("kg");
-            row2.createCell(2).setCellValue(8.0);
-            row2.createCell(3).setCellValue(2.0);
-
-            wb.write(out);
-        }
-
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "ingredients.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                out.toByteArray()
-        );
-
-        when(ingredientRepository.findByNameIgnoreCase("Thịt bò thăn")).thenReturn(Optional.of(testIngredient));
-        when(ingredientRepository.findByNameIgnoreCase("Hành tây")).thenReturn(Optional.empty());
-
-        ExcelImportResultResponse result = ingredientExcelService.importIngredients(file);
-
-        assertThat(result.getTotalRows()).isEqualTo(2);
-        assertThat(result.getUpdatedCount()).isEqualTo(1);
-        assertThat(result.getInsertedCount()).isEqualTo(1);
-        assertThat(result.getErrorCount()).isEqualTo(0);
-
-        verify(ingredientRepository, times(2)).save(any(Ingredient.class));
     }
 }

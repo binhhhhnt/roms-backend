@@ -45,7 +45,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional(readOnly = true)
     public IngredientResponse getIngredientById(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
         return ingredientMapper.toResponse(ingredient);
     }
 
@@ -98,7 +98,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse updateIngredient(Long id, UpdateIngredientRequest request) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
 
         String trimmedName = request.getName().trim();
         if (ingredientRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, id)) {
@@ -119,7 +119,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse deactivateIngredient(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
 
         if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
             return ingredientMapper.toResponse(ingredient);
@@ -143,7 +143,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse activateIngredient(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
 
         if (Boolean.TRUE.equals(ingredient.getIsActive())) {
             return ingredientMapper.toResponse(ingredient);

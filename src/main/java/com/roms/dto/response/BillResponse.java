@@ -22,6 +22,8 @@ public class BillResponse {
     private String promotionCode;
     private String promotionName;
     private BigDecimal discountAmount;
+    private List<TaxBreakdownDto> taxBreakdowns;
+    private BigDecimal totalTax;
     private BigDecimal totalAmount;
     private List<BillItemResponse> items;
     private List<PaymentResponse> payments;

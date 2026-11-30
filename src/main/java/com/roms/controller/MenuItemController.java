@@ -34,10 +34,11 @@ public class MenuItemController {
     public ResponseEntity<ApiResponse<PageResponse<MenuItemReadResponse>>> list(
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) MenuItemStatus status,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "1") int quantity,
             @RequestParam(defaultValue = "false") boolean forOrder,
             @PageableDefault(size = 20, sort = "id") Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success("Menu items retrieved successfully", service.getMenuItems(categoryId, status, quantity, forOrder, pageable)));
+        return ResponseEntity.ok(ApiResponse.success("Menu items retrieved successfully", service.getMenuItems(categoryId, status, search, quantity, forOrder, pageable)));
     }
 
     @GetMapping("/{id}")

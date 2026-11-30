@@ -159,7 +159,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
 
         Long tableId = (user.getTable() != null) ? user.getTable().getId() : null;
 
@@ -255,7 +255,7 @@ public class AuthServiceImpl implements AuthService {
 
         // 3. Tìm user và kiểm tra trạng thái hoạt động
         User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + normalizedEmail));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with email: " + normalizedEmail));
 
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             throw new BusinessRuleException("Account is inactive", "ACCOUNT_INACTIVE");

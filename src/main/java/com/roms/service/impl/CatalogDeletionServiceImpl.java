@@ -38,7 +38,7 @@ public class CatalogDeletionServiceImpl implements CatalogDeletionService {
         // Lock in the same order for every deletion before soft-deleting a row or shifting positions.
         var ordered = categories.findAllForUpdateInDisplayOrder();
         var category = ordered.stream().filter(value -> id.equals(value.getId())).findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("CATEGORY_NOT_FOUND", "Category not found"));
         if (menus.existsByCategoryIdAndIsDeletedFalse(id)) throw categoryInUse();
         category.setIsDeleted(true);
         category.setIsActive(false);
@@ -63,7 +63,7 @@ public class CatalogDeletionServiceImpl implements CatalogDeletionService {
         CatalogAccess.requireOwner();
         requireId(id);
         var item = menus.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         // Clean up Cloudinary images and recipe items regardless of hard vs soft delete.
         for (var image : images.findCatalogImages(List.of(id))) {
             imageService.deleteImage(id, image.getId());

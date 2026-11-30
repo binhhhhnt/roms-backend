@@ -61,6 +61,13 @@ public class MenuItemServiceImpl implements MenuItemService {
     @Transactional(readOnly = true)
     public PageResponse<MenuItemReadResponse> getMenuItems(Long categoryId, MenuItemStatus status, int quantity,
             boolean forOrder, Pageable pageable) {
+        return getMenuItems(categoryId, status, null, quantity, forOrder, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<MenuItemReadResponse> getMenuItems(Long categoryId, MenuItemStatus status, String search,
+            int quantity, boolean forOrder, Pageable pageable) {
         UserRole role = currentRole();
         requireQuantity(quantity);
         if (categoryId != null && categoryId <= 0)
@@ -73,9 +80,10 @@ public class MenuItemServiceImpl implements MenuItemService {
                 throw new ForbiddenException("Role cannot view the requested menu status");
             statuses = EnumSet.of(status);
         }
+        String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
         boolean requireBom = forOrder || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF);
-        var page = repository.findCatalog(categoryId, statuses, role == UserRole.TABLE_ACCOUNT || forOrder, requireBom,
-                normalizePageable(pageable));
+        var page = repository.findCatalog(categoryId, statuses, normalizedSearch,
+                role == UserRole.TABLE_ACCOUNT || forOrder, requireBom, normalizePageable(pageable));
         if (page.isEmpty())
             return PageResponse.from(page, item -> readResponse(item, List.of(), quantity));
         List<Long> ids = page.getContent().stream().map(MenuItem::getId).toList();
@@ -99,7 +107,7 @@ public class MenuItemServiceImpl implements MenuItemService {
                         || Boolean.TRUE.equals(value.getCategory().getIsActive()))
                 .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF)
                         || recipeItemRepository.existsByMenuItemId(value.getId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         List<MenuItemImageResponse> imageResponses = images.findCatalogImages(List.of(id)).stream()
                 .map(imageMapper::toResponse).toList();
         return readResponse(item, imageResponses, quantity);
@@ -158,7 +166,7 @@ public class MenuItemServiceImpl implements MenuItemService {
         if (id == null || id <= 0)
             throw new ValidationException("Menu item id must be positive");
         MenuItem item = repository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         return write(request, item);
     }
 

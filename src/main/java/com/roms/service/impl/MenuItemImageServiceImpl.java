@@ -60,7 +60,7 @@ public class MenuItemImageServiceImpl implements MenuItemImageService {
         lockMenu(menuItemId);
         if (imageId == null || imageId <= 0) throw new ValidationException("Image id must be positive");
         MenuItemImage image = images.findByIdAndMenuItemId(imageId, menuItemId)
-                .orElseThrow(() -> new ResourceNotFoundException("Menu item image not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_IMAGE_NOT_FOUND", "Menu item image not found"));
         client.delete(publicId(menuItemId, imageId));
         images.delete(image);
         images.flush();
@@ -69,7 +69,7 @@ public class MenuItemImageServiceImpl implements MenuItemImageService {
 
     private MenuItem lockMenu(Long id) {
         if (id == null || id <= 0) throw new ValidationException("Menu item id must be positive");
-        return menus.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Menu item not found"));
+        return menus.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
     }
     private String publicId(Long menuId, Long imageId) {
         return "roms/menu-items/" + menuId + "/images/" + imageId;

@@ -2,6 +2,7 @@ package com.roms.controller;
 
 import com.roms.common.ApiResponse;
 import com.roms.dto.request.CheckoutBillRequest;
+import com.roms.dto.request.ProformaPrintRequest;
 import com.roms.dto.response.BillPreviewResponse;
 import com.roms.dto.response.BillResponse;
 import com.roms.service.BillService;
@@ -78,8 +79,10 @@ public class BillController {
 
     @PostMapping("/sessions/{sessionId}/print-proforma")
     @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
-    public ResponseEntity<ApiResponse<Void>> printProforma(@PathVariable Long sessionId) {
-        printerService.printProforma(sessionId);
+    public ResponseEntity<ApiResponse<Void>> printProforma(
+            @PathVariable Long sessionId,
+            @RequestBody(required = false) ProformaPrintRequest request) {
+        printerService.printProforma(sessionId, request);
         return ResponseEntity.ok(ApiResponse.success("Yêu cầu in phiếu tạm tính đã được gửi tới máy in", null));
     }
 }

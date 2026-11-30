@@ -70,7 +70,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserResponse getUserById(Long id) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + id));
         return userMapper.toResponse(user);
     }
 
@@ -105,7 +105,7 @@ public class UserServiceImpl implements UserService {
                 throw new BusinessRuleException("Table ID is required for TABLE_ACCOUNT", "TABLE_ID_REQUIRED");
             }
             table = restaurantTableRepository.findById(request.getTableId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Table not found with id: " + request.getTableId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Table not found with id: " + request.getTableId()));
 
             // Bàn gắn kết phải đang ở trạng thái hoạt động (is_active = true)
             if (!Boolean.TRUE.equals(table.getIsActive())) {
@@ -151,7 +151,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse updateUser(Long id, UpdateUserRequest request) {
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + id));
 
         // Kiểm tra email mới nếu có thay đổi so với email hiện tại
         String email = normalizeEmail(request.getEmail());
@@ -166,7 +166,7 @@ public class UserServiceImpl implements UserService {
                 throw new BusinessRuleException("Table ID is required for TABLE_ACCOUNT", "TABLE_ID_REQUIRED");
             }
             table = restaurantTableRepository.findById(request.getTableId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Table not found with id: " + request.getTableId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("TABLE_NOT_FOUND", "Table not found with id: " + request.getTableId()));
 
             final RestaurantTable foundTable = table;
             Long newTableId = foundTable.getId();
@@ -209,7 +209,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponse updateUserStatus(Long id, UpdateUserStatusRequest request) {
         User user = userRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + id));
 
         // Kiểm tra an toàn: Không cho phép tự khóa tài khoản của chính mình
         Long currentUserId = SecurityUtils.getCurrentUserId().orElse(null);
@@ -253,7 +253,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void deleteUser(Long id) {
         User user = userRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + id));
 
         Long currentUserId = SecurityUtils.getCurrentUserId().orElse(null);
         if (id.equals(currentUserId)) {
@@ -289,7 +289,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
         User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUserId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
 
         return userMapper.toResponse(user);
     }
@@ -304,7 +304,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
         User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUserId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
 
         String email = normalizeEmail(request.getEmail());
         if (email != null && !email.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(email)) {
@@ -333,7 +333,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
         User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + currentUserId));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
 
         // 1. Kiểm tra mật khẩu hiện tại
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {

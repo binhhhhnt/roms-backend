@@ -193,11 +193,23 @@ public final class FinancialReportExcelUtil {
             setMoneyCell(totalRow, 3, totalPurchases, totalMoneyStyle);
             setMoneyCell(totalRow, 4, totalNetProfit, totalMoneyStyle);
 
-            // Auto-size all columns with comfortable padding so Excel never displays ######
+            // Calculate column widths from cell text so headless Linux/Ubuntu never needs OS fonts
+            DataFormatter formatter = new DataFormatter();
             for (int col = 0; col < headers.length; col++) {
-                sheet.autoSizeColumn(col);
-                int padded = Math.max(sheet.getColumnWidth(col) + 1200, 4200);
-                sheet.setColumnWidth(col, Math.min(padded, 255 * 256));
+                int maxLen = headers[col].length();
+                for (int r = 3; r <= rowIdx; r++) {
+                    Row row = sheet.getRow(r);
+                    if (row == null) continue;
+                    Cell cell = row.getCell(col);
+                    if (cell != null) {
+                        int len = formatter.formatCellValue(cell).length();
+                        if (len > maxLen) {
+                            maxLen = len;
+                        }
+                    }
+                }
+                int widthUnits = Math.max((maxLen + 5) * 256, 4200);
+                sheet.setColumnWidth(col, Math.min(widthUnits, 255 * 256));
             }
 
             workbook.write(out);
