@@ -13,10 +13,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@lombok.NoArgsConstructor
 public class User {
-
-    public User() {
-    }
 
     public User(Long id, String username, String passwordHash, String fullName, String email,
                 UserRole role, RestaurantTable table, Boolean isActive,

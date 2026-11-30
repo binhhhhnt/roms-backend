@@ -6,6 +6,7 @@ import com.roms.exception.GlobalExceptionHandler;
 import com.roms.mapper.CategoryMapper;
 import com.roms.repository.CategoryRepository;
 import com.roms.security.UserPrincipal;
+import com.roms.service.CategoryExcelService;
 import com.roms.service.impl.CategoryServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +36,7 @@ class CategoryControllerTest {
         SecurityContextHolder.clearContext();
         repository = mock(CategoryRepository.class);
         var service = new CategoryServiceImpl(repository, new CategoryMapper(), mock(com.roms.service.impl.MenuContextInvalidator.class));
-        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service, mock(CategoryExcelService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
@@ -100,7 +101,7 @@ class CategoryControllerTest {
         mvc.perform(get("/api/categories/7"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+                .andExpect(jsonPath("$.error.code").value("CATEGORY_NOT_FOUND"));
     }
 
     @Test

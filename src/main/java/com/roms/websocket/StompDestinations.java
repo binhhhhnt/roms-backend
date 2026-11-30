@@ -28,6 +28,7 @@ public final class StompDestinations {
     public static final String TOPIC_SERVICE_STAFF_CALLS = "/topic/service/staff-calls";
     public static final String TOPIC_SERVICE_STAFF_CALLS_ACK = "/topic/service/staff-calls-ack";
     public static final String TOPIC_MENU = "/topic/menu";
+    public static final String TOPIC_PRINT_JOBS = "/topic/print-jobs";
     public static final String TOPIC_SESSION_ORDERS_PATTERN = "^/topic/session/(\\d+)/orders$";
     public static final String USER_NOTIFICATIONS_QUEUE = "/user/queue/notifications";
 

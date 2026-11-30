@@ -12,7 +12,6 @@ import com.roms.mapper.RecipeItemMapper;
 import com.roms.repository.IngredientRepository;
 import com.roms.repository.MenuItemRepository;
 import com.roms.repository.RecipeItemRepository;
-import com.roms.service.MenuContextCacheService;
 import com.roms.service.RecipeItemService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,19 +31,16 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     private final RecipeItemRepository recipeItemRepository;
     private final MenuItemRepository menuItemRepository;
     private final IngredientRepository ingredientRepository;
-    private final MenuContextCacheService menuContextCacheService;
     private final RecipeItemMapper recipeItemMapper;
 
     public RecipeItemServiceImpl(
             RecipeItemRepository recipeItemRepository,
             MenuItemRepository menuItemRepository,
             IngredientRepository ingredientRepository,
-            MenuContextCacheService menuContextCacheService,
             RecipeItemMapper recipeItemMapper) {
         this.recipeItemRepository = recipeItemRepository;
         this.menuItemRepository = menuItemRepository;
         this.ingredientRepository = ingredientRepository;
-        this.menuContextCacheService = menuContextCacheService;
         this.recipeItemMapper = recipeItemMapper;
     }
 
@@ -52,7 +48,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     @Transactional(readOnly = true)
     public RecipeResponse getRecipe(Long menuItemId) {
         MenuItem menuItem = menuItemRepository.findById(menuItemId)
-                .orElseThrow(() -> new ResourceNotFoundException("MenuItem not found with id: " + menuItemId));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId));
         List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
         return recipeItemMapper.toResponse(menuItem, items);
     }
@@ -61,7 +57,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     @Transactional
     public RecipeResponse replaceRecipe(Long menuItemId, BatchUpsertRecipeRequest request) {
         MenuItem menuItem = menuItemRepository.findById(menuItemId)
-                .orElseThrow(() -> new ResourceNotFoundException("MenuItem not found with id: " + menuItemId));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId));
 
         Set<Long> seen = new HashSet<>();
         for (UpsertRecipeItemRequest itemReq : request.getItems()) {
@@ -74,7 +70,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
         List<RecipeItem> newItems = new ArrayList<>();
         for (UpsertRecipeItemRequest itemReq : request.getItems()) {
             Ingredient ingredient = ingredientRepository.findById(itemReq.getIngredientId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + itemReq.getIngredientId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + itemReq.getIngredientId()));
 
             if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
                 throw new BusinessRuleException("INACTIVE_INGREDIENT",
@@ -91,9 +87,6 @@ public class RecipeItemServiceImpl implements RecipeItemService {
         recipeItemRepository.deleteByMenuItemId(menuItemId);
         List<RecipeItem> savedItems = recipeItemRepository.saveAll(newItems);
 
-        // Invalidate Redis Gemini menu context cache
-        menuContextCacheService.invalidateMenuContext();
-
         log.info("Replaced recipe for menuItemId={} with {} items", menuItemId, savedItems.size());
         return recipeItemMapper.toResponse(menuItem, savedItems);
     }
@@ -102,7 +95,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     @Transactional
     public RecipeResponse addRecipeItem(Long menuItemId, UpsertRecipeItemRequest request) {
         MenuItem menuItem = menuItemRepository.findById(menuItemId)
-                .orElseThrow(() -> new ResourceNotFoundException("MenuItem not found with id: " + menuItemId));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId));
 
         if (recipeItemRepository.existsByMenuItemIdAndIngredientId(menuItemId, request.getIngredientId())) {
             throw new BusinessRuleException("DUPLICATE_RECIPE_ITEM",
@@ -110,7 +103,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
         }
 
         Ingredient ingredient = ingredientRepository.findById(request.getIngredientId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + request.getIngredientId()));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + request.getIngredientId()));
 
         if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
             throw new BusinessRuleException("INACTIVE_INGREDIENT",
@@ -124,9 +117,6 @@ public class RecipeItemServiceImpl implements RecipeItemService {
                 .build();
         recipeItemRepository.save(item);
 
-        // Invalidate Redis Gemini menu context cache
-        menuContextCacheService.invalidateMenuContext();
-
         List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
         log.info("Added ingredient id={} to recipe of menuItemId={}", request.getIngredientId(), menuItemId);
         return recipeItemMapper.toResponse(menuItem, items);
@@ -136,10 +126,10 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     @Transactional
     public RecipeResponse updateRecipeItem(Long menuItemId, Long ingredientId, BigDecimal quantityRequired) {
         MenuItem menuItem = menuItemRepository.findById(menuItemId)
-                .orElseThrow(() -> new ResourceNotFoundException("MenuItem not found with id: " + menuItemId));
+                .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId));
 
         RecipeItem item = recipeItemRepository.findByMenuItemIdAndIngredientId(menuItemId, ingredientId)
-                .orElseThrow(() -> new ResourceNotFoundException("Recipe item not found for menuItemId: " + menuItemId + " and ingredientId: " + ingredientId));
+                .orElseThrow(() -> new ResourceNotFoundException("RECIPE_ITEM_NOT_FOUND", "Recipe item not found for menuItemId: " + menuItemId + " and ingredientId: " + ingredientId));
 
         if (quantityRequired == null || quantityRequired.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleException("INVALID_QUANTITY", "Quantity required must be greater than 0");
@@ -147,9 +137,6 @@ public class RecipeItemServiceImpl implements RecipeItemService {
 
         item.setQuantityRequired(quantityRequired);
         recipeItemRepository.save(item);
-
-        // Invalidate Redis Gemini menu context cache
-        menuContextCacheService.invalidateMenuContext();
 
         List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
         log.info("Updated quantityRequired for ingredient id={} in recipe of menuItemId={}", ingredientId, menuItemId);
@@ -160,17 +147,14 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     @Transactional
     public void deleteRecipeItem(Long menuItemId, Long ingredientId) {
         if (!menuItemRepository.existsById(menuItemId)) {
-            throw new ResourceNotFoundException("MenuItem not found with id: " + menuItemId);
+            throw new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId);
         }
 
         if (!recipeItemRepository.existsByMenuItemIdAndIngredientId(menuItemId, ingredientId)) {
-            throw new ResourceNotFoundException("Recipe item not found for menuItemId: " + menuItemId + " and ingredientId: " + ingredientId);
+            throw new ResourceNotFoundException("RECIPE_ITEM_NOT_FOUND", "Recipe item not found for menuItemId: " + menuItemId + " and ingredientId: " + ingredientId);
         }
 
         recipeItemRepository.deleteByMenuItemIdAndIngredientId(menuItemId, ingredientId);
-
-        // Invalidate Redis Gemini menu context cache
-        menuContextCacheService.invalidateMenuContext();
 
         log.info("Deleted ingredient id={} from recipe of menuItemId={}", ingredientId, menuItemId);
     }

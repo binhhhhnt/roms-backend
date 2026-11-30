@@ -31,6 +31,17 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     Page<Category> findAllByIsDeletedFalse(Pageable pageable);
 
+    @Query("""
+            select c from Category c
+            where c.isDeleted = false
+              and (:search is null or lower(c.name) like lower(concat('%', :search, '%'))
+                   or lower(coalesce(c.description, '')) like lower(concat('%', :search, '%')))
+              and (:isActive is null or c.isActive = :isActive)
+            """)
+    Page<Category> searchCategories(@Param("search") String search,
+                                    @Param("isActive") Boolean isActive,
+                                    Pageable pageable);
+
     Optional<Category> findByIdAndIsDeletedFalse(Long id);
 
     Page<Category> findByIsActiveTrue(Pageable pageable);

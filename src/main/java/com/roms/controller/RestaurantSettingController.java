@@ -3,10 +3,11 @@ package com.roms.controller;
 import com.roms.common.ApiResponse;
 import com.roms.dto.request.UpdateSettingRequest;
 import com.roms.dto.response.RestaurantSettingResponse;
+import com.roms.service.PrintAgentRegistryService;
 import com.roms.service.PrinterService;
 import com.roms.service.RestaurantSettingService;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -15,11 +16,27 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/settings")
-@RequiredArgsConstructor
 public class RestaurantSettingController {
 
     private final RestaurantSettingService settingService;
     private final PrinterService printerService;
+    private final PrintAgentRegistryService printAgentRegistryService;
+
+    public RestaurantSettingController(
+            RestaurantSettingService settingService,
+            PrinterService printerService) {
+        this(settingService, printerService, null);
+    }
+
+    @Autowired
+    public RestaurantSettingController(
+            RestaurantSettingService settingService,
+            PrinterService printerService,
+            PrintAgentRegistryService printAgentRegistryService) {
+        this.settingService = settingService;
+        this.printerService = printerService;
+        this.printAgentRegistryService = printAgentRegistryService;
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<RestaurantSettingResponse>> getSettings() {
@@ -38,7 +55,9 @@ public class RestaurantSettingController {
     @GetMapping("/printers")
     @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<List<String>>> getAvailablePrinters() {
-        List<String> printers = printerService.getInstalledPrinters();
+        List<String> printers = printAgentRegistryService != null && printAgentRegistryService.isOnline()
+                ? printAgentRegistryService.getPrinters()
+                : printerService.getInstalledPrinters();
         return ResponseEntity.ok(ApiResponse.success("Available printers retrieved successfully", printers));
     }
 }

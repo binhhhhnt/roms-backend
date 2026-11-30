@@ -99,7 +99,7 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse getPromotionById(Long id) {
         Promotion promo = promotionRepository.findById(id)
                 .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException("Promotion not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("PROMOTION_NOT_FOUND", "Promotion not found with id: " + id));
 
         long usedCount = promotionRepository.countUsedBills(id);
         return mapToResponse(promo, usedCount);
@@ -116,7 +116,7 @@ public class PromotionServiceImpl implements PromotionService {
         UserPrincipal principal = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
         User currentUser = userRepository.findById(principal.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + principal.getId()));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + principal.getId()));
 
         Promotion promo = Promotion.builder()
                 .name(request.getName().trim())
@@ -149,7 +149,7 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse updatePromotion(Long id, PromotionWriteRequest request) {
         Promotion promo = promotionRepository.findById(id)
                 .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException("Promotion not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("PROMOTION_NOT_FOUND", "Promotion not found with id: " + id));
 
         String normalizedCode = request.getCode().trim().toUpperCase();
         LocalDate fallbackStart = promo.getStartDate() != null
@@ -189,7 +189,7 @@ public class PromotionServiceImpl implements PromotionService {
     public void deletePromotion(Long id) {
         Promotion promo = promotionRepository.findById(id)
                 .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException("Promotion not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("PROMOTION_NOT_FOUND", "Promotion not found with id: " + id));
 
         promo.setIsDeleted(true);
         promotionRepository.save(promo);
@@ -201,7 +201,7 @@ public class PromotionServiceImpl implements PromotionService {
     public PromotionResponse toggleActive(Long id) {
         Promotion promo = promotionRepository.findById(id)
                 .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
-                .orElseThrow(() -> new ResourceNotFoundException("Promotion not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("PROMOTION_NOT_FOUND", "Promotion not found with id: " + id));
 
         promo.setIsActive(!Boolean.TRUE.equals(promo.getIsActive()));
         Promotion saved = promotionRepository.save(promo);

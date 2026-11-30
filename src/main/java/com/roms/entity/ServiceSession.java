@@ -12,10 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@lombok.NoArgsConstructor
 public class ServiceSession {
-
-    public ServiceSession() {
-    }
 
     public ServiceSession(Long id, String sessionCode, RestaurantTable table, ServiceSessionStatus status,
                           LocalDateTime openedAt, User openedBy, LocalDateTime closedAt, User closedBy) {
