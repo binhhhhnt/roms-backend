@@ -209,7 +209,7 @@ class AiAssistantServiceImplTest {
         AiRecommendationResponse response = aiAssistantService.getRecommendations(request);
 
         assertThat(response).isNotNull();
-        assertThat(response.getMessage()).contains("10:00");
+        assertThat(response.getMessage()).contains("chỉ hỗ trợ tư vấn về món ăn");
         assertThat(response.getRecommendations()).isEmpty();
     }
 
