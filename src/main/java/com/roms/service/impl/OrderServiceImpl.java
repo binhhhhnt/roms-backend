@@ -50,6 +50,9 @@ public class OrderServiceImpl implements OrderService {
     private final OrderEventPublisher orderEventPublisher;
     private final MenuAvailabilityService menuAvailabilityService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.roms.service.PrinterService printerService;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -258,6 +261,16 @@ public class OrderServiceImpl implements OrderService {
 
         // Broadcast STOMP events after commit
         orderEventPublisher.publishOrderCreated(savedOrder, savedItems.size());
+
+        if (printerService != null && Boolean.TRUE.equals(restaurantSettingService.getSettings().getPrintKitchenOrderTicket())) {
+            try {
+                printerService.printKitchenOrderTicket(
+                        savedOrder.getId(),
+                        savedItems.stream().map(OrderItem::getId).toList());
+            } catch (Exception e) {
+                log.warn("Failed to trigger kitchen order ticket print for order {}: {}", savedOrder.getId(), e.getMessage());
+            }
+        }
 
         return mapToOrderResponse(savedOrder, savedItems);
     }
