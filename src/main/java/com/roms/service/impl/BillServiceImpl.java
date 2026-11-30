@@ -112,28 +112,16 @@ public class BillServiceImpl implements BillService {
                 BigDecimal totalTax = BigDecimal.ZERO;
 
                 if (!menuPriceIncludesVat) {
-                        // Group by taxRate
                         Map<BigDecimal, BigDecimal> taxGroup = previewItems.stream()
                                         .collect(Collectors.groupingBy(
                                                         BillPreviewItemDto::getTaxRate,
                                                         Collectors.reducing(BigDecimal.ZERO,
                                                                         BillPreviewItemDto::getSubtotal,
                                                                         BigDecimal::add)));
-
-                        List<BigDecimal> sortedRates = new ArrayList<>(taxGroup.keySet());
-                        Collections.sort(sortedRates);
-
-                        for (BigDecimal rate : sortedRates) {
-                                BigDecimal taxableAmt = taxGroup.get(rate);
-                                BigDecimal taxAmt = taxableAmt.multiply(rate)
-                                                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                                taxBreakdowns.add(TaxBreakdownDto.builder()
-                                                .rate(rate)
-                                                .taxableAmount(taxableAmt)
-                                                .taxAmount(taxAmt)
-                                                .build());
-                                totalTax = totalTax.add(taxAmt);
-                        }
+                        taxBreakdowns = buildTaxBreakdowns(taxGroup);
+                        totalTax = taxBreakdowns.stream()
+                                        .map(TaxBreakdownDto::getTaxAmount)
+                                        .reduce(BigDecimal.ZERO, BigDecimal::add);
                 }
 
                 BigDecimal amountBeforeDiscount = subtotal.add(totalTax);
@@ -435,7 +423,7 @@ public class BillServiceImpl implements BillService {
         @Transactional(readOnly = true)
         public BillResponse getBillById(Long id) {
                 Bill bill = billRepository.findByIdWithDetails(id)
-                                .orElseThrow(() -> new ResourceNotFoundException("Bill not found with id: " + id));
+                                .orElseThrow(() -> new ResourceNotFoundException("BILL_NOT_FOUND", "Bill not found with id: " + id));
                 return mapToBillResponse(bill);
         }
 
@@ -444,6 +432,7 @@ public class BillServiceImpl implements BillService {
         public BillResponse getBillBySessionId(Long sessionId) {
                 Bill bill = billRepository.findByServiceSessionId(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "BILL_NOT_FOUND",
                                                 "Bill not found for session id: " + sessionId));
                 return mapToBillResponse(bill);
         }
@@ -534,6 +523,18 @@ public class BillServiceImpl implements BillService {
                 LocalDateTime closedAt = bill.getServiceSession() != null ? bill.getServiceSession().getClosedAt()
                                 : null;
 
+                Map<BigDecimal, BigDecimal> nonInclusiveTaxGroup = itemResponses.stream()
+                                .filter(i -> Boolean.FALSE.equals(i.getIsVatInclusive()) && i.getTaxRate() != null)
+                                .collect(Collectors.groupingBy(
+                                                BillItemResponse::getTaxRate,
+                                                Collectors.reducing(BigDecimal.ZERO,
+                                                                BillItemResponse::getSubtotal,
+                                                                BigDecimal::add)));
+                List<TaxBreakdownDto> taxBreakdowns = buildTaxBreakdowns(nonInclusiveTaxGroup);
+                BigDecimal totalTax = taxBreakdowns.stream()
+                                .map(TaxBreakdownDto::getTaxAmount)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
                 return BillResponse.builder()
                                 .id(bill.getId())
                                 .billCode(bill.getBillCode())
@@ -545,6 +546,8 @@ public class BillServiceImpl implements BillService {
                                 .promotionCode(promotionCode)
                                 .promotionName(promotionName)
                                 .discountAmount(bill.getDiscountAmount())
+                                .taxBreakdowns(taxBreakdowns)
+                                .totalTax(totalTax)
                                 .totalAmount(bill.getTotalAmount())
                                 .items(itemResponses)
                                 .payments(paymentResponses)
@@ -554,5 +557,25 @@ public class BillServiceImpl implements BillService {
                                 .openedAt(openedAt)
                                 .closedAt(closedAt)
                                 .build();
+        }
+
+        private List<TaxBreakdownDto> buildTaxBreakdowns(Map<BigDecimal, BigDecimal> taxGroup) {
+                if (taxGroup == null || taxGroup.isEmpty()) {
+                        return Collections.emptyList();
+                }
+                List<BigDecimal> sortedRates = new ArrayList<>(taxGroup.keySet());
+                Collections.sort(sortedRates);
+                List<TaxBreakdownDto> result = new ArrayList<>();
+                for (BigDecimal rate : sortedRates) {
+                        BigDecimal taxableAmt = taxGroup.get(rate);
+                        BigDecimal taxAmt = taxableAmt.multiply(rate)
+                                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+                        result.add(TaxBreakdownDto.builder()
+                                        .rate(rate)
+                                        .taxableAmount(taxableAmt)
+                                        .taxAmount(taxAmt)
+                                        .build());
+                }
+                return result;
         }
 }
