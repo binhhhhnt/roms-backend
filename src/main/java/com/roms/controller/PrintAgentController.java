@@ -29,7 +29,8 @@ public class PrintAgentController {
             throw new UnauthorizedException("Invalid Print Agent key");
         }
         List<String> printers = request != null ? request.getPrinters() : List.of();
-        printAgentRegistryService.updatePrinters(printers);
+        String agentId = request != null ? request.getAgentId() : null;
+        printAgentRegistryService.updatePrinters(agentId, printers);
         return ResponseEntity.ok(ApiResponse.success("Print agent printers registered", null));
     }
 
@@ -47,6 +48,7 @@ public class PrintAgentController {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class RegisterPrintersRequest {
+        private String agentId;
         private List<String> printers;
     }
 

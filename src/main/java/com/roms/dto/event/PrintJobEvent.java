@@ -44,6 +44,8 @@ public class PrintJobEvent {
     private BigDecimal amountBeforeDiscount;
     private BigDecimal discountAmount;
     private String promotionCode;
+    private BigDecimal surchargeAmount;
+    private String surchargeNote;
     private List<PrintJobTaxDto> taxRows;
     private BigDecimal totalAmount;
     private List<PrintJobPaymentDto> payments;

@@ -77,10 +77,6 @@ public class PrinterServiceImpl implements PrinterService {
     private void publishKitchenTicketToAgent(Long orderId, List<Long> itemIds, PrintJobEvent.JobType jobType) {
         RestaurantSettingResponse settings = settingService.getSettings();
         String printerName = settings.getReadyTicketPrinterName();
-        if (printerName == null || printerName.isBlank()) {
-            log.info("Kitchen ticket printer is not configured. Skipping Print Agent job for order id: {}", orderId);
-            return;
-        }
         String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
         Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
         if (order == null) {
@@ -147,10 +143,6 @@ public class PrinterServiceImpl implements PrinterService {
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
             String printerName = settings.getBillPrinterName();
-            if (printerName == null || printerName.isBlank()) {
-                log.info("Bill printer is not configured. Skipping Print Agent job for bill id: {}", billId);
-                return;
-            }
             String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
             BillResponse bill = billService.getBillById(billId);
             PrintJobEvent event = PrintJobEvent.builder()
@@ -178,6 +170,8 @@ public class PrinterServiceImpl implements PrinterService {
                     .amountBeforeDiscount(bill.getAmountBeforeDiscount())
                     .discountAmount(bill.getDiscountAmount())
                     .promotionCode(bill.getPromotionCode())
+                    .surchargeAmount(bill.getSurchargeAmount())
+                    .surchargeNote(bill.getSurchargeNote())
                     .totalAmount(bill.getTotalAmount())
                     .payments(bill.getPayments() == null ? List.of() : bill.getPayments().stream()
                             .map(p -> PrintJobEvent.PrintJobPaymentDto.builder()
@@ -215,10 +209,6 @@ public class PrinterServiceImpl implements PrinterService {
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
             String printerName = settings.getBillPrinterName();
-            if (printerName == null || printerName.isBlank()) {
-                log.info("Bill printer is not configured. Skipping Print Agent job for proforma session id: {}", sessionId);
-                return;
-            }
             String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
             BillPreviewResponse preview = billService.getBillPreview(sessionId);
             PrintJobEvent event = PrintJobEvent.builder()
