@@ -188,15 +188,22 @@ public class QrOrderingServiceImpl implements QrOrderingService {
                     .tableId(table.getId())
                     .tableCode(table.getTableCode())
                     .pendingRequests(List.of())
+                    .cancelledRequests(List.of())
                     .confirmedOrders(List.of())
                     .build();
         }
 
         ServiceSession session = activeSessionOpt.get();
-        List<QrOrderRequestResponse> pendingRequests = qrOrderRequestRepository
-                .findByServiceSessionIdWithDetails(session.getId())
-                .stream()
+        List<QrOrderRequest> sessionRequests = qrOrderRequestRepository
+                .findByServiceSessionIdWithDetails(session.getId());
+
+        List<QrOrderRequestResponse> pendingRequests = sessionRequests.stream()
                 .filter(r -> r.getStatus() == QrOrderRequestStatus.PENDING_CONFIRMATION)
+                .map(r -> toResponse(r, session, table))
+                .toList();
+
+        List<QrOrderRequestResponse> cancelledRequests = sessionRequests.stream()
+                .filter(r -> r.getStatus() == QrOrderRequestStatus.CANCELLED)
                 .map(r -> toResponse(r, session, table))
                 .toList();
 
@@ -207,6 +214,7 @@ public class QrOrderingServiceImpl implements QrOrderingService {
                 .tableId(table.getId())
                 .tableCode(table.getTableCode())
                 .pendingRequests(pendingRequests)
+                .cancelledRequests(cancelledRequests)
                 .confirmedOrders(confirmedOrders)
                 .build();
     }
@@ -239,6 +247,12 @@ public class QrOrderingServiceImpl implements QrOrderingService {
     @Override
     @Transactional
     public QrOrderRequestResponse confirmQrOrder(Long requestId) {
+        return confirmQrOrder(requestId, null);
+    }
+
+    @Override
+    @Transactional
+    public QrOrderRequestResponse confirmQrOrder(Long requestId, ConfirmQrOrderRequest request) {
         UserPrincipal principal = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
 
@@ -254,6 +268,27 @@ public class QrOrderingServiceImpl implements QrOrderingService {
         ServiceSession session = qrRequest.getServiceSession();
         if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
             throw new BusinessRuleException("Service session is not ACTIVE", "SESSION_NOT_ACTIVE");
+        }
+
+        if (request != null && request.getItems() != null) {
+            if (request.getItems().isEmpty()) {
+                throw new BusinessRuleException("EMPTY_ORDER_ITEMS", "Order must contain at least one item");
+            }
+            Map<Long, QrOrderRequestItem> existingById = qrRequest.getItems().stream()
+                    .collect(Collectors.toMap(QrOrderRequestItem::getId, item -> item));
+            Map<Long, Integer> requestedQtyById = new LinkedHashMap<>();
+            for (var line : request.getItems()) {
+                if (!existingById.containsKey(line.getId())) {
+                    throw new BusinessRuleException("INVALID_ORDER_ITEM",
+                            "Món #" + line.getId() + " không thuộc yêu cầu QR này");
+                }
+                if (requestedQtyById.put(line.getId(), line.getQuantity()) != null) {
+                    throw new BusinessRuleException("INVALID_ORDER_ITEM",
+                            "Danh sách món xác nhận bị trùng lặp");
+                }
+            }
+            qrRequest.getItems().removeIf(item -> !requestedQtyById.containsKey(item.getId()));
+            qrRequest.getItems().forEach(item -> item.setQuantity(requestedQtyById.get(item.getId())));
         }
 
         User staffUser = userRepository.findById(principal.getId())

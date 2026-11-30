@@ -2,6 +2,7 @@ package com.roms.controller;
 
 import com.roms.common.ApiResponse;
 import com.roms.dto.request.CancelQrOrderRequest;
+import com.roms.dto.request.ConfirmQrOrderRequest;
 import com.roms.dto.response.QrOrderRequestResponse;
 import com.roms.service.QrOrderingService;
 import jakarta.validation.Valid;
@@ -28,9 +29,11 @@ public class StaffQrOrderController {
 
     @PostMapping("/{id}/confirm")
     @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
-    public ResponseEntity<ApiResponse<QrOrderRequestResponse>> confirmQrOrder(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<QrOrderRequestResponse>> confirmQrOrder(
+            @PathVariable Long id,
+            @RequestBody(required = false) @Valid ConfirmQrOrderRequest request) {
         return ResponseEntity.ok(ApiResponse.success("QR order request confirmed successfully",
-                qrOrderingService.confirmQrOrder(id)));
+                qrOrderingService.confirmQrOrder(id, request)));
     }
 
     @PostMapping("/{id}/cancel")

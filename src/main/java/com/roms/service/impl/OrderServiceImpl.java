@@ -102,7 +102,11 @@ public class OrderServiceImpl implements OrderService {
 
             if (menuItem.getStatus() != MenuItemStatus.AVAILABLE) {
                 throw new BusinessRuleException("MENU_ITEM_UNAVAILABLE",
-                        "Menu item '" + menuItem.getName() + "' is currently " + menuItem.getStatus());
+                        "Menu item '" + menuItem.getName() + "' is currently " + menuItem.getStatus(),
+                        Map.of(
+                                "menuItemId", menuItem.getId(),
+                                "name", menuItem.getName(),
+                                "status", menuItem.getStatus().name()));
             }
 
             List<RecipeItem> recipes = recipeMap.computeIfAbsent(menuItem.getId(),

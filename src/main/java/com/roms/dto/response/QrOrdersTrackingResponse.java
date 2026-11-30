@@ -16,5 +16,6 @@ public class QrOrdersTrackingResponse {
     private Long tableId;
     private String tableCode;
     private List<QrOrderRequestResponse> pendingRequests;
+    private List<QrOrderRequestResponse> cancelledRequests;
     private List<OrderResponse> confirmedOrders;
 }

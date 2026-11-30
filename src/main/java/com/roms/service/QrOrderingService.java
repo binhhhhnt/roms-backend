@@ -2,6 +2,7 @@ package com.roms.service;
 
 import com.roms.common.PageResponse;
 import com.roms.dto.request.CancelQrOrderRequest;
+import com.roms.dto.request.ConfirmQrOrderRequest;
 import com.roms.dto.request.QrOrderRequestCreateRequest;
 import com.roms.dto.response.*;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,8 @@ public interface QrOrderingService {
     List<QrOrderRequestResponse> getPendingRequests();
 
     QrOrderRequestResponse confirmQrOrder(Long requestId);
+
+    QrOrderRequestResponse confirmQrOrder(Long requestId, ConfirmQrOrderRequest request);
 
     QrOrderRequestResponse cancelQrOrder(Long requestId, CancelQrOrderRequest request);
 }
