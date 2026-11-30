@@ -1,5 +1,6 @@
 package com.roms.service;
 
+import com.roms.dto.request.ProformaPrintRequest;
 import java.util.List;
 
 public interface PrinterService {
@@ -18,6 +19,10 @@ public interface PrinterService {
      * Prints a proforma receipt (phiếu tạm tính) for an active dining session.
      */
     void printProforma(Long sessionId);
+
+    default void printProforma(Long sessionId, ProformaPrintRequest request) {
+        printProforma(sessionId);
+    }
 
     /**
      * Prints a kitchen ready ticket when items in an order are ready for pickup.

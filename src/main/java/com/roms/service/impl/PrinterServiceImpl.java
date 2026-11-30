@@ -1,6 +1,7 @@
 package com.roms.service.impl;
 
 import com.roms.dto.event.PrintJobEvent;
+import com.roms.dto.request.ProformaPrintRequest;
 import com.roms.dto.response.BillPreviewItemDto;
 import com.roms.dto.response.BillPreviewResponse;
 import com.roms.dto.response.BillResponse;
@@ -167,11 +168,22 @@ public class PrinterServiceImpl implements PrinterService {
                                     .subtotal(i.getSubtotal())
                                     .build())
                             .toList())
-                    .amountBeforeDiscount(bill.getAmountBeforeDiscount())
+                    .amountBeforeDiscount(
+                            bill.getAmountBeforeDiscount() != null
+                                    ? bill.getAmountBeforeDiscount()
+                                            .subtract(bill.getTotalTax() != null ? bill.getTotalTax() : BigDecimal.ZERO)
+                                            .max(BigDecimal.ZERO)
+                                    : BigDecimal.ZERO)
                     .discountAmount(bill.getDiscountAmount())
                     .promotionCode(bill.getPromotionCode())
                     .surchargeAmount(bill.getSurchargeAmount())
                     .surchargeNote(bill.getSurchargeNote())
+                    .taxRows(bill.getTaxBreakdowns() == null ? List.of() : bill.getTaxBreakdowns().stream()
+                            .map(t -> PrintJobEvent.PrintJobTaxDto.builder()
+                                    .rate(t.getRate())
+                                    .amount(t.getTaxAmount())
+                                    .build())
+                            .toList())
                     .totalAmount(bill.getTotalAmount())
                     .payments(bill.getPayments() == null ? List.of() : bill.getPayments().stream()
                             .map(p -> PrintJobEvent.PrintJobPaymentDto.builder()
@@ -206,11 +218,27 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printProforma(Long sessionId) {
+        printProforma(sessionId, null);
+    }
+
+    @Override
+    public void printProforma(Long sessionId, ProformaPrintRequest request) {
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
             String printerName = settings.getBillPrinterName();
             String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
             BillPreviewResponse preview = billService.getBillPreview(sessionId);
+            BigDecimal discount = request != null && request.getDiscountAmount() != null
+                    ? request.getDiscountAmount()
+                    : BigDecimal.ZERO;
+            BigDecimal surcharge = request != null && request.getSurchargeAmount() != null
+                    ? request.getSurchargeAmount()
+                    : BigDecimal.ZERO;
+            BigDecimal baseTotal = preview.getAmountBeforeDiscount() != null
+                    ? preview.getAmountBeforeDiscount()
+                    : BigDecimal.ZERO;
+            BigDecimal proformaTotal = baseTotal.subtract(discount).add(surcharge).max(BigDecimal.ZERO);
+
             PrintJobEvent event = PrintJobEvent.builder()
                     .jobId(UUID.randomUUID().toString())
                     .type(PrintJobEvent.JobType.PROFORMA)
@@ -231,14 +259,18 @@ public class PrinterServiceImpl implements PrinterService {
                                     .subtotal(i.getSubtotal())
                                     .build())
                             .toList())
-                    .amountBeforeDiscount(preview.getAmountBeforeDiscount())
+                    .amountBeforeDiscount(preview.getSubtotal() != null ? preview.getSubtotal() : preview.getAmountBeforeDiscount())
+                    .discountAmount(discount)
+                    .promotionCode(request != null ? request.getPromotionCode() : null)
+                    .surchargeAmount(surcharge)
+                    .surchargeNote(request != null ? request.getSurchargeNote() : null)
                     .taxRows(preview.getTaxBreakdowns() == null ? List.of() : preview.getTaxBreakdowns().stream()
                             .map(t -> PrintJobEvent.PrintJobTaxDto.builder()
                                     .rate(t.getRate())
                                     .amount(t.getTaxAmount())
                                     .build())
                             .toList())
-                    .totalAmount(preview.getAmountBeforeDiscount())
+                    .totalAmount(proformaTotal)
                     .build();
             stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_PRINT_JOBS, event);
             return;

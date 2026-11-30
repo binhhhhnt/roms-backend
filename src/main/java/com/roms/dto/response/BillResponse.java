@@ -24,6 +24,8 @@ public class BillResponse {
     private BigDecimal discountAmount;
     private BigDecimal surchargeAmount;
     private String surchargeNote;
+    private List<TaxBreakdownDto> taxBreakdowns;
+    private BigDecimal totalTax;
     private BigDecimal totalAmount;
     private List<BillItemResponse> items;
     private List<PaymentResponse> payments;
