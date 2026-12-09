@@ -50,6 +50,9 @@ class BillServiceImplTest {
     private OrderItemRepository orderItemRepository;
 
     @Mock
+    private QrOrderRequestRepository qrOrderRequestRepository;
+
+    @Mock
     private PromotionRepository promotionRepository;
 
     @Mock

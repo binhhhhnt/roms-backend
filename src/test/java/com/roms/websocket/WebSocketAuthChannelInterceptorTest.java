@@ -256,4 +256,35 @@ class WebSocketAuthChannelInterceptorTest {
         assertThatThrownBy(() -> agentInterceptor.preSend(deniedMsg, messageChannel))
                 .isInstanceOf(AccessDeniedException.class);
     }
+
+    @Test
+    @DisplayName("SUBSCRIBE by QR guest to foreign session throws AccessDeniedException and matching session succeeds")
+    void testSubscribe_qrGuest_sessionTopic() {
+        Long sessionId = 50L;
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken("qr:token-table-3", null, java.util.List.of());
+
+        StompHeaderAccessor foreignAccessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        foreignAccessor.setDestination("/topic/qr/session/" + sessionId);
+        foreignAccessor.setUser(auth);
+        Message<?> foreignMsg = MessageBuilder.createMessage(new byte[0], foreignAccessor.getMessageHeaders());
+
+        RestaurantTable foreignTable = RestaurantTable.builder().id(9L).tableCode("T-09").qrToken("token-table-9").build();
+        when(serviceSessionRepository.findByIdWithDetails(sessionId))
+                .thenReturn(Optional.of(ServiceSession.builder().id(sessionId).table(foreignTable).build()));
+
+        assertThatThrownBy(() -> interceptor.preSend(foreignMsg, messageChannel))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("Access denied");
+
+        RestaurantTable ownTable = RestaurantTable.builder().id(3L).tableCode("T-03").qrToken("token-table-3").build();
+        when(serviceSessionRepository.findByIdWithDetails(sessionId))
+                .thenReturn(Optional.of(ServiceSession.builder().id(sessionId).table(ownTable).build()));
+
+        StompHeaderAccessor ownAccessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        ownAccessor.setDestination("/topic/qr/session/" + sessionId);
+        ownAccessor.setUser(auth);
+        Message<?> ownMsg = MessageBuilder.createMessage(new byte[0], ownAccessor.getMessageHeaders());
+        assertThat(interceptor.preSend(ownMsg, messageChannel)).isNotNull();
+    }
 }

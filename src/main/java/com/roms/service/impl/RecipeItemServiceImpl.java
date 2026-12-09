@@ -12,11 +12,13 @@ import com.roms.mapper.RecipeItemMapper;
 import com.roms.repository.IngredientRepository;
 import com.roms.repository.MenuItemRepository;
 import com.roms.repository.RecipeItemRepository;
+import com.roms.service.MenuContextCacheService;
 import com.roms.service.RecipeItemService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -32,16 +34,31 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     private final MenuItemRepository menuItemRepository;
     private final IngredientRepository ingredientRepository;
     private final RecipeItemMapper recipeItemMapper;
+    private final MenuContextInvalidator menuContextInvalidator;
+    private final MenuContextCacheService menuContextCacheService;
 
+    @Autowired
     public RecipeItemServiceImpl(
             RecipeItemRepository recipeItemRepository,
             MenuItemRepository menuItemRepository,
             IngredientRepository ingredientRepository,
-            RecipeItemMapper recipeItemMapper) {
+            RecipeItemMapper recipeItemMapper,
+            @Autowired(required = false) MenuContextInvalidator menuContextInvalidator,
+            @Autowired(required = false) MenuContextCacheService menuContextCacheService) {
         this.recipeItemRepository = recipeItemRepository;
         this.menuItemRepository = menuItemRepository;
         this.ingredientRepository = ingredientRepository;
         this.recipeItemMapper = recipeItemMapper;
+        this.menuContextInvalidator = menuContextInvalidator;
+        this.menuContextCacheService = menuContextCacheService;
+    }
+
+    private void notifyMenuCatalogChanged() {
+        if (menuContextInvalidator != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            menuContextInvalidator.afterCommit();
+        } else if (menuContextCacheService != null) {
+            menuContextCacheService.invalidateMenuContext();
+        }
     }
 
     @Override
@@ -86,6 +103,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
 
         recipeItemRepository.deleteByMenuItemId(menuItemId);
         List<RecipeItem> savedItems = recipeItemRepository.saveAll(newItems);
+        notifyMenuCatalogChanged();
 
         log.info("Replaced recipe for menuItemId={} with {} items", menuItemId, savedItems.size());
         return recipeItemMapper.toResponse(menuItem, savedItems);
@@ -116,6 +134,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
                 .quantityRequired(request.getQuantityRequired())
                 .build();
         recipeItemRepository.save(item);
+        notifyMenuCatalogChanged();
 
         List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
         log.info("Added ingredient id={} to recipe of menuItemId={}", request.getIngredientId(), menuItemId);
@@ -137,6 +156,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
 
         item.setQuantityRequired(quantityRequired);
         recipeItemRepository.save(item);
+        notifyMenuCatalogChanged();
 
         List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
         log.info("Updated quantityRequired for ingredient id={} in recipe of menuItemId={}", ingredientId, menuItemId);
@@ -155,6 +175,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
         }
 
         recipeItemRepository.deleteByMenuItemIdAndIngredientId(menuItemId, ingredientId);
+        notifyMenuCatalogChanged();
 
         log.info("Deleted ingredient id={} from recipe of menuItemId={}", ingredientId, menuItemId);
     }

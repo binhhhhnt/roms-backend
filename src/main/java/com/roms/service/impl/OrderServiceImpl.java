@@ -73,7 +73,8 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF
+                && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Role '" + role + "' is not permitted to create orders");
         }
 
@@ -123,7 +124,10 @@ public class OrderServiceImpl implements OrderService {
             if (recipes.isEmpty()) {
                 throw new BusinessRuleException("NO_RECIPE",
                         "Món '" + menuItem.getName()
-                                + "' chưa được thiết lập định lượng nguyên liệu (BOM) nên không thể đặt hàng");
+                                + "' chưa được thiết lập định lượng nguyên liệu (BOM) nên không thể đặt hàng",
+                        Map.of(
+                                "menuItemId", menuItem.getId(),
+                                "name", menuItem.getName()));
             }
 
             for (RecipeItem recipe : recipes) {
@@ -393,7 +397,8 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF
+                && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Role '" + role + "' is not permitted to cancel orders");
         }
 
@@ -448,7 +453,8 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF
+                && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Role '" + role + "' is not permitted to cancel order items");
         }
 
@@ -542,7 +548,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.SERVICE_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.SERVICE_STAFF && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Role '" + role + "' cannot complete order items");
         }
 
@@ -750,7 +756,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.SERVICE_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.SERVICE_STAFF && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Only service staff or owner can process item returns");
         }
 

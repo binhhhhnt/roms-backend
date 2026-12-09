@@ -11,6 +11,7 @@ import com.roms.entity.ServiceSession;
 import com.roms.entity.TableTransferHistory;
 import com.roms.entity.User;
 import com.roms.enums.OrderStatus;
+import com.roms.enums.QrOrderRequestStatus;
 import com.roms.enums.ServiceSessionStatus;
 import com.roms.enums.UserRole;
 import com.roms.exception.BusinessRuleException;
@@ -18,6 +19,7 @@ import com.roms.exception.ResourceNotFoundException;
 import com.roms.exception.UnauthorizedException;
 import com.roms.mapper.TableMapper;
 import com.roms.repository.OrderRepository;
+import com.roms.repository.QrOrderRequestRepository;
 import com.roms.repository.RestaurantTableRepository;
 import com.roms.repository.ServiceSessionRepository;
 import com.roms.repository.TableTransferHistoryRepository;
@@ -61,6 +63,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
         private final TableTransferHistoryRepository transferHistoryRepository;
         private final UserRepository userRepository;
         private final OrderRepository orderRepository;
+        private final QrOrderRequestRepository qrOrderRequestRepository;
         private final StompEventPublisher stompEventPublisher;
         private final TableMapper tableMapper;
         private final SessionCodeGenerator sessionCodeGenerator;
@@ -70,6 +73,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                         TableTransferHistoryRepository transferHistoryRepository,
                         UserRepository userRepository,
                         OrderRepository orderRepository,
+                        QrOrderRequestRepository qrOrderRequestRepository,
                         StompEventPublisher stompEventPublisher,
                         TableMapper tableMapper,
                         SessionCodeGenerator sessionCodeGenerator) {
@@ -78,6 +82,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 this.transferHistoryRepository = transferHistoryRepository;
                 this.userRepository = userRepository;
                 this.orderRepository = orderRepository;
+                this.qrOrderRequestRepository = qrOrderRequestRepository;
                 this.stompEventPublisher = stompEventPublisher;
                 this.tableMapper = tableMapper;
                 this.sessionCodeGenerator = sessionCodeGenerator;
@@ -236,6 +241,14 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                                                 "TABLE_ACCOUNT can only close sessions on their assigned table",
                                                 "TABLE_NOT_ASSIGNED");
                         }
+                }
+
+                // 4.1. Kiểm tra đơn QR đang chờ xác nhận
+                if (qrOrderRequestRepository.existsByServiceSessionIdAndStatus(
+                                sessionId, QrOrderRequestStatus.PENDING_CONFIRMATION)) {
+                        throw new BusinessRuleException(
+                                        "Bàn vẫn còn yêu cầu gọi món QR đang chờ xác nhận. Vui lòng xác nhận hoặc hủy trước khi đóng phiên.",
+                                        "PENDING_QR_ORDERS_EXIST");
                 }
 
                 // 5. Kiểm tra đóng phiên : Chỉ cho phép đóng khi phiên KHÔNG có order nào hoặc

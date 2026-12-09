@@ -8,6 +8,7 @@ import com.roms.entity.*;
 import com.roms.enums.DiscountType;
 import com.roms.enums.OrderItemStatus;
 import com.roms.enums.OrderStatus;
+import com.roms.enums.QrOrderRequestStatus;
 import com.roms.enums.ServiceSessionStatus;
 import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ResourceNotFoundException;
@@ -43,6 +44,7 @@ public class BillServiceImpl implements BillService {
         private final ServiceSessionRepository sessionRepository;
         private final OrderRepository orderRepository;
         private final OrderItemRepository orderItemRepository;
+        private final QrOrderRequestRepository qrOrderRequestRepository;
         private final PromotionRepository promotionRepository;
         private final UserRepository userRepository;
         private final RestaurantSettingService restaurantSettingService;
@@ -57,6 +59,13 @@ public class BillServiceImpl implements BillService {
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
                         throw new BusinessRuleException("Service session is not ACTIVE", "SESSION_NOT_ACTIVE");
+                }
+
+                if (qrOrderRequestRepository.existsByServiceSessionIdAndStatus(
+                                sessionId, QrOrderRequestStatus.PENDING_CONFIRMATION)) {
+                        throw new BusinessRuleException(
+                                        "Table still has QR order requests pending confirmation. Please confirm or cancel before checkout.",
+                                        "PENDING_QR_ORDERS_EXIST");
                 }
 
                 List<OrderItem> allItems = orderItemRepository.findAllBySessionIdWithMenuItem(sessionId);
@@ -182,6 +191,13 @@ public class BillServiceImpl implements BillService {
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
                         throw new BusinessRuleException("Service session is not ACTIVE", "SESSION_NOT_ACTIVE");
+                }
+
+                if (qrOrderRequestRepository.existsByServiceSessionIdAndStatus(
+                                sessionId, QrOrderRequestStatus.PENDING_CONFIRMATION)) {
+                        throw new BusinessRuleException(
+                                        "Pending QR order requests exist for this table",
+                                        "PENDING_QR_ORDERS_EXIST");
                 }
 
                 if (billRepository.findByServiceSessionId(sessionId).isPresent()) {

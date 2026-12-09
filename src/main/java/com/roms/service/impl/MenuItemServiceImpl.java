@@ -81,7 +81,7 @@ public class MenuItemServiceImpl implements MenuItemService {
             statuses = EnumSet.of(status);
         }
         String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
-        boolean requireBom = forOrder || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF);
+        boolean requireBom = forOrder || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
         var page = repository.findCatalog(categoryId, statuses, normalizedSearch,
                 role == UserRole.TABLE_ACCOUNT || forOrder, requireBom, normalizePageable(pageable));
         if (page.isEmpty())
@@ -105,7 +105,7 @@ public class MenuItemServiceImpl implements MenuItemService {
                 .filter(value -> visibleStatuses(role).contains(value.getStatus()))
                 .filter(value -> role != UserRole.TABLE_ACCOUNT
                         || Boolean.TRUE.equals(value.getCategory().getIsActive()))
-                .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF)
+                .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF)
                         || recipeItemRepository.existsByMenuItemId(value.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         List<MenuItemImageResponse> imageResponses = images.findCatalogImages(List.of(id)).stream()
@@ -126,7 +126,7 @@ public class MenuItemServiceImpl implements MenuItemService {
     private Set<MenuItemStatus> visibleStatuses(UserRole role) {
         return switch (role) {
             case OWNER, INVENTORY_STAFF -> EnumSet.allOf(MenuItemStatus.class);
-            case KITCHEN_STAFF, SERVICE_STAFF, TABLE_ACCOUNT ->
+            case KITCHEN_STAFF, SERVICE_STAFF, CASHIER_STAFF, TABLE_ACCOUNT ->
                 EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
         };
     }

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +20,13 @@ public interface RestaurantTableRepository extends JpaRepository<RestaurantTable
     Optional<RestaurantTable> findByTableCode(String tableCode);
 
     @EntityGraph(attributePaths = {"area"})
+    Optional<RestaurantTable> findByQrToken(String qrToken);
+
+    @EntityGraph(attributePaths = {"area"})
     Optional<RestaurantTable> findWithAreaById(Long id);
+
+    @EntityGraph(attributePaths = {"area"})
+    List<RestaurantTable> findByIdInOrderByIdAsc(Collection<Long> ids);
 
     boolean existsByTableCode(String tableCode);
 

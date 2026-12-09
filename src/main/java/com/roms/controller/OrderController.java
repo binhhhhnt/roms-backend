@@ -33,7 +33,7 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderResponse>> createOrder(@Valid @RequestBody CreateOrderRequest request) {
         OrderResponse response = orderService.createOrder(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -55,7 +55,7 @@ public class OrderController {
     }
 
     @GetMapping("/paged")
-    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<PageResponse<OrderResponse>>> getOrdersPaged(
             @RequestParam(name = "status", required = false) OrderStatus status,
             @RequestParam(name = "session", required = false) String session,
@@ -67,7 +67,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
             @PathVariable("id") Long id,
             @RequestBody(required = false) CancelOrderRequest request) {
@@ -76,7 +76,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/items/{itemId}/cancel")
-    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderItemResponse>> cancelOrderItem(
             @PathVariable("id") Long id,
             @PathVariable("itemId") Long itemId,
@@ -86,7 +86,7 @@ public class OrderController {
     }
 
     @PatchMapping("/{id}/items/{itemId}/complete")
-    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderItemResponse>> completeOrderItem(
             @PathVariable("id") Long id,
             @PathVariable("itemId") Long itemId) {

@@ -12,12 +12,14 @@ import com.roms.entity.ServiceSession;
 import com.roms.entity.TableTransferHistory;
 import com.roms.entity.User;
 import com.roms.enums.OrderStatus;
+import com.roms.enums.QrOrderRequestStatus;
 import com.roms.enums.ServiceSessionStatus;
 import com.roms.enums.UserRole;
 import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.mapper.TableMapper;
 import com.roms.repository.OrderRepository;
+import com.roms.repository.QrOrderRequestRepository;
 import com.roms.repository.RestaurantTableRepository;
 import com.roms.repository.ServiceSessionRepository;
 import com.roms.repository.TableTransferHistoryRepository;
@@ -68,6 +70,9 @@ class ServiceSessionServiceImplTest {
 
         @Mock
         private OrderRepository orderRepository;
+
+        @Mock
+        private QrOrderRequestRepository qrOrderRequestRepository;
 
         @Mock
         private StompEventPublisher stompEventPublisher;
@@ -330,6 +335,19 @@ class ServiceSessionServiceImplTest {
                         assertThatThrownBy(() -> sessionService.closeSession(100L))
                                         .isInstanceOf(BusinessRuleException.class)
                                         .hasMessageContaining("Bàn đã phát sinh đơn hàng, không thể đóng");
+                }
+
+                @Test
+                @DisplayName("should reject closing session when pending QR orders exist")
+                void shouldRejectWhenPendingQrOrdersExist() {
+                        when(sessionRepository.findByIdWithDetails(100L)).thenReturn(Optional.of(activeSession));
+                        when(qrOrderRequestRepository.existsByServiceSessionIdAndStatus(
+                                        100L, QrOrderRequestStatus.PENDING_CONFIRMATION)).thenReturn(true);
+
+                        assertThatThrownBy(() -> sessionService.closeSession(100L))
+                                        .isInstanceOf(BusinessRuleException.class)
+                                        .extracting(ex -> ((BusinessRuleException) ex).getCode())
+                                        .isEqualTo("PENDING_QR_ORDERS_EXIST");
                 }
 
                 @Test

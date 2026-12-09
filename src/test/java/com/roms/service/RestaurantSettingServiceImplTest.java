@@ -3,7 +3,10 @@ package com.roms.service;
 import com.roms.dto.request.UpdateSettingRequest;
 import com.roms.dto.response.RestaurantSettingResponse;
 import com.roms.entity.RestaurantSetting;
+import com.roms.enums.QrOrderRequestStatus;
+import com.roms.exception.BusinessRuleException;
 import com.roms.mapper.RestaurantSettingMapper;
+import com.roms.repository.QrOrderRequestRepository;
 import com.roms.repository.RestaurantSettingRepository;
 import com.roms.service.impl.RestaurantSettingServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +19,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -25,11 +29,18 @@ class RestaurantSettingServiceImplTest {
     @Mock
     private RestaurantSettingRepository settingRepository;
 
+    @Mock
+    private QrOrderRequestRepository qrOrderRequestRepository;
+
     private RestaurantSettingService settingService;
 
     @BeforeEach
     void setUp() {
-        settingService = new RestaurantSettingServiceImpl(settingRepository, new RestaurantSettingMapper());
+        settingService = new RestaurantSettingServiceImpl(
+                settingRepository,
+                new RestaurantSettingMapper(),
+                qrOrderRequestRepository
+        );
     }
 
     @Test
@@ -138,5 +149,52 @@ class RestaurantSettingServiceImplTest {
         boolean result = settingService.isMenuPriceIncludesVat();
 
         assertThat(result).isFalse();
+    }
+
+    @Test
+    void updateSettings_whenDisablingQrWithPendingOrders_throwsBusinessRuleException() {
+        RestaurantSetting existing = RestaurantSetting.builder()
+                .id(1L)
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(true)
+                .build();
+        when(settingRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(existing));
+        when(qrOrderRequestRepository.existsByStatus(QrOrderRequestStatus.PENDING_CONFIRMATION))
+                .thenReturn(true);
+
+        UpdateSettingRequest request = UpdateSettingRequest.builder()
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(false)
+                .build();
+
+        assertThatThrownBy(() -> settingService.updateSettings(request))
+                .isInstanceOf(BusinessRuleException.class)
+                .extracting("code")
+                .isEqualTo("QR_DISABLE_BLOCKED_BY_PENDING_ORDERS");
+
+        verify(settingRepository, never()).save(any());
+    }
+
+    @Test
+    void updateSettings_whenDisablingQrWithNoPendingOrders_succeeds() {
+        RestaurantSetting existing = RestaurantSetting.builder()
+                .id(1L)
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(true)
+                .build();
+        when(settingRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(existing));
+        when(qrOrderRequestRepository.existsByStatus(QrOrderRequestStatus.PENDING_CONFIRMATION))
+                .thenReturn(false);
+        when(settingRepository.save(any(RestaurantSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateSettingRequest request = UpdateSettingRequest.builder()
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(false)
+                .build();
+
+        RestaurantSettingResponse response = settingService.updateSettings(request);
+
+        assertThat(response.getQrOrderingEnabled()).isFalse();
+        verify(settingRepository).save(existing);
     }
 }
