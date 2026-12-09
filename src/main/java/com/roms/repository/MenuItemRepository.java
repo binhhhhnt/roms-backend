@@ -26,7 +26,7 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
 
     boolean existsByCategoryIdAndIsDeletedFalse(Long categoryId);
 
-    @EntityGraph(attributePaths = {"category", "taxCategory"})
+    @EntityGraph(attributePaths = {"category", "taxCategory", "station"})
     @Query("select m from MenuItem m where m.isDeleted = false and m.category.isDeleted = false "
             + "and (:categoryId is null or m.category.id = :categoryId) "
             + "and m.status in :statuses "
@@ -48,9 +48,18 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
         return findCatalog(categoryId, statuses, null, onlyActiveCategories, requireBom, pageable);
     }
 
-    @EntityGraph(attributePaths = {"category", "taxCategory"})
+    @EntityGraph(attributePaths = {"category", "taxCategory", "station"})
     @Query("select m from MenuItem m where m.id = :id and m.isDeleted = false and m.category.isDeleted = false")
     Optional<MenuItem> findCatalogById(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = {"category", "taxCategory", "station"})
+    @Query("select m from MenuItem m where m.id in :ids and m.isDeleted = false")
+    List<MenuItem> findAllByIdInAndIsDeletedFalseWithStation(@Param("ids") Collection<Long> ids);
+
+    @Query("SELECT m FROM MenuItem m JOIN FETCH m.category c LEFT JOIN FETCH m.station s " +
+           "WHERE m.isDeleted = false AND c.isDeleted = false " +
+           "ORDER BY c.displayOrder ASC, c.id ASC, m.id ASC")
+    List<MenuItem> findAllForStationAssignment();
 
     Optional<MenuItem> findByName(String name);
 

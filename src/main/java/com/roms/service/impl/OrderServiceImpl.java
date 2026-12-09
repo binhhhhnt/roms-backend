@@ -53,6 +53,9 @@ public class OrderServiceImpl implements OrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.roms.service.PrinterService printerService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private KitchenStationRepository kitchenStationRepository;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -101,7 +104,12 @@ public class OrderServiceImpl implements OrderService {
 
         // 1. Validate all menu items are AVAILABLE and compute aggregate ingredient
         // requirements
-        Map<Long, MenuItem> menuItemMap = new HashMap<>();
+        Set<Long> requestedMenuItemIds = request.getItems().stream()
+                .map(CreateOrderItemRequest::getMenuItemId)
+                .collect(Collectors.toSet());
+        Map<Long, MenuItem> menuItemMap = menuItemRepository.findAllByIdInAndIsDeletedFalseWithStation(requestedMenuItemIds)
+                .stream()
+                .collect(Collectors.toMap(MenuItem::getId, m -> m));
         Map<Long, List<RecipeItem>> recipeMap = new HashMap<>();
         Map<Long, BigDecimal> aggregatedRequirements = new HashMap<>();
 
@@ -216,6 +224,12 @@ public class OrderServiceImpl implements OrderService {
         // 5. Persist OrderItems, deduct stock, and record negative ORDER_CONSUMPTION
         // movements
         boolean menuPriceIncludesVat = restaurantSettingService.isMenuPriceIncludesVat();
+        KitchenStation defaultStation = (kitchenStationRepository != null)
+                ? kitchenStationRepository.findByIsDefaultTrue()
+                        .orElseThrow(() -> new BusinessRuleException(
+                                "DEFAULT_STATION_NOT_FOUND",
+                                "Default kitchen station is not configured"))
+                : null;
         List<OrderItem> savedItems = new ArrayList<>();
 
         for (CreateOrderItemRequest line : request.getItems()) {
@@ -228,6 +242,7 @@ public class OrderServiceImpl implements OrderService {
             OrderItem item = OrderItem.builder()
                     .order(savedOrder)
                     .menuItem(menuItem)
+                    .station(resolveStationForMenuItem(menuItem, defaultStation))
                     .quantity(line.getQuantity())
                     .unitPrice(menuItem.getPrice())
                     .taxRate(taxRate)
@@ -501,6 +516,7 @@ public class OrderServiceImpl implements OrderService {
             OrderItem cancelledSplitItem = OrderItem.builder()
                     .order(item.getOrder())
                     .menuItem(item.getMenuItem())
+                    .station(item.getStation())
                     .quantity(cancelQty)
                     .unitPrice(item.getUnitPrice())
                     .taxRate(item.getTaxRate())
@@ -671,6 +687,13 @@ public class OrderServiceImpl implements OrderService {
                     .build();
             stockMovementRepository.save(compensating);
         }
+    }
+
+    private KitchenStation resolveStationForMenuItem(MenuItem menuItem, KitchenStation defaultStation) {
+        if (menuItem.getStation() != null && Boolean.TRUE.equals(menuItem.getStation().getIsActive())) {
+            return menuItem.getStation();
+        }
+        return defaultStation;
     }
 
     private OrderResponse mapToOrderResponse(Order order, List<OrderItem> items) {

@@ -14,6 +14,10 @@ public class MenuItemReadResponse {
     private CategoryResponse category;
     private Long taxCategoryId;
     private BigDecimal taxRate;
+    private Long stationId;
+    private String stationName;
+    private Long effectiveStationId;
+    private String effectiveStationName;
     private String name;
     private String description;
     private BigDecimal price;

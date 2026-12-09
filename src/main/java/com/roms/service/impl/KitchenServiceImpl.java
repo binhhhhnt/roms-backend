@@ -28,7 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -57,6 +60,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public List<KitchenOrderResponse> getKitchenOrders(OrderStatus status) {
+        return getKitchenOrders(status, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<KitchenOrderResponse> getKitchenOrders(OrderStatus status, List<Long> stationIds) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
@@ -66,9 +75,31 @@ public class KitchenServiceImpl implements KitchenService {
             throw new ForbiddenException("Role '" + role + "' cannot view kitchen orders");
         }
 
-        List<Order> orders = orderRepository.findKitchenOrdersFifo(status);
+        List<Long> normalizedStationIds = normalizeStationIds(stationIds);
+        List<Order> orders = normalizedStationIds == null
+                ? orderRepository.findKitchenOrdersFifo(status)
+                : orderRepository.findKitchenOrdersFifoByStationIds(status, normalizedStationIds);
+
+        if (orders.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        List<OrderItem> batchItems = normalizedStationIds == null
+                ? orderItemRepository.findActiveByOrderIdInWithMenuItemAndStation(orderIds)
+                : orderItemRepository.findActiveByOrderIdInAndStationIdInWithMenuItemAndStation(orderIds, normalizedStationIds);
+
+        if (batchItems.isEmpty() && normalizedStationIds == null) {
+            return orders.stream()
+                    .map(this::mapToKitchenOrderResponse)
+                    .collect(Collectors.toList());
+        }
+
+        Map<Long, List<OrderItem>> itemsByOrderId = batchItems.stream()
+                .collect(Collectors.groupingBy(oi -> oi.getOrder().getId()));
+
         return orders.stream()
-                .map(this::mapToKitchenOrderResponse)
+                .map(order -> mapToKitchenOrderResponse(order, itemsByOrderId.getOrDefault(order.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
@@ -112,6 +143,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional
     public KitchenOrderResponse cookAll(Long id) {
+        return cookAll(id, null);
+    }
+
+    @Override
+    @Transactional
+    public KitchenOrderResponse cookAll(Long id, List<Long> stationIds) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
@@ -132,7 +169,8 @@ public class KitchenServiceImpl implements KitchenService {
             orderStatusChanged = true;
         }
 
-        List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(id);
+        List<Long> normalizedStationIds = normalizeStationIds(stationIds);
+        List<OrderItem> items = loadOrderItemsForUpdate(id, normalizedStationIds);
         for (OrderItem item : items) {
             if (item.getStatus() == OrderItemStatus.PENDING) {
                 item.setStatus(OrderItemStatus.COOKING);
@@ -145,12 +183,18 @@ public class KitchenServiceImpl implements KitchenService {
             orderEventPublisher.publishOrderStatusChanged(order, oldOrderStatus, OrderStatus.COOKING);
         }
 
-        return mapToKitchenOrderResponse(order);
+        return mapToKitchenOrderResponse(order, items);
     }
 
     @Override
     @Transactional
     public KitchenOrderResponse readyAll(Long id) {
+        return readyAll(id, null);
+    }
+
+    @Override
+    @Transactional
+    public KitchenOrderResponse readyAll(Long id, List<Long> stationIds) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
@@ -163,7 +207,8 @@ public class KitchenServiceImpl implements KitchenService {
                 .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
         refreshEntity(order);
 
-        List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(id);
+        List<Long> normalizedStationIds = normalizeStationIds(stationIds);
+        List<OrderItem> items = loadOrderItemsForUpdate(id, normalizedStationIds);
         List<Long> readiedItemIds = new java.util.ArrayList<>();
         for (OrderItem item : items) {
             if (item.getStatus() == OrderItemStatus.COOKING) {
@@ -182,7 +227,7 @@ public class KitchenServiceImpl implements KitchenService {
             }
         }
 
-        return mapToKitchenOrderResponse(order);
+        return mapToKitchenOrderResponse(order, items);
     }
 
     @Override
@@ -261,6 +306,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public void printReadyTicket(Long orderId) {
+        printReadyTicket(orderId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printReadyTicket(Long orderId, List<Long> stationIds) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -270,8 +321,10 @@ public class KitchenServiceImpl implements KitchenService {
         }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
+        Set<Long> stationFilter = toStationSet(stationIds);
         List<Long> readyIds = orderItemRepository.findByOrderIdWithMenuItem(order.getId()).stream()
                 .filter(i -> i.getStatus() == OrderItemStatus.READY)
+                .filter(i -> stationFilter == null || (i.getStation() != null && stationFilter.contains(i.getStation().getId())))
                 .map(OrderItem::getId)
                 .toList();
         if (!readyIds.isEmpty()) {
@@ -282,6 +335,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public void printOrderTicket(Long orderId) {
+        printOrderTicket(orderId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printOrderTicket(Long orderId, List<Long> stationIds) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -291,8 +350,10 @@ public class KitchenServiceImpl implements KitchenService {
         }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
+        Set<Long> stationFilter = toStationSet(stationIds);
         List<Long> itemIds = orderItemRepository.findByOrderIdWithMenuItem(order.getId()).stream()
                 .filter(i -> i.getStatus() == OrderItemStatus.PENDING || i.getStatus() == OrderItemStatus.COOKING)
+                .filter(i -> stationFilter == null || (i.getStation() != null && stationFilter.contains(i.getStation().getId())))
                 .map(OrderItem::getId)
                 .toList();
         if (!itemIds.isEmpty()) {
@@ -326,8 +387,36 @@ public class KitchenServiceImpl implements KitchenService {
                 "Invalid status transition from " + current + " to " + target);
     }
 
+    private List<Long> normalizeStationIds(List<Long> stationIds) {
+        if (stationIds == null || stationIds.isEmpty()) {
+            return null;
+        }
+        List<Long> distinct = stationIds.stream().filter(id -> id != null && id > 0).distinct().toList();
+        return distinct.isEmpty() ? null : distinct;
+    }
+
+    private Set<Long> toStationSet(List<Long> stationIds) {
+        List<Long> normalized = normalizeStationIds(stationIds);
+        return normalized == null ? null : Set.copyOf(normalized);
+    }
+
+    private List<OrderItem> loadOrderItemsForUpdate(Long orderId, List<Long> normalizedStationIds) {
+        if (normalizedStationIds != null) {
+            return orderItemRepository.findByOrderIdAndStationIdInForUpdateWithMenuItemAndStation(orderId, normalizedStationIds);
+        }
+        List<OrderItem> locked = orderItemRepository.findByOrderIdForUpdateWithMenuItemAndStation(orderId);
+        if (locked.isEmpty()) {
+            return orderItemRepository.findByOrderIdWithMenuItem(orderId);
+        }
+        return locked;
+    }
+
     private KitchenOrderResponse mapToKitchenOrderResponse(Order order) {
         List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(order.getId());
+        return mapToKitchenOrderResponse(order, items);
+    }
+
+    private KitchenOrderResponse mapToKitchenOrderResponse(Order order, List<OrderItem> items) {
         List<OrderItemResponse> itemResponses = items.stream()
                 .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
                 .map(this::mapToOrderItemResponse)
@@ -360,6 +449,8 @@ public class KitchenServiceImpl implements KitchenService {
                 .id(item.getId())
                 .menuItemId(item.getMenuItem() != null ? item.getMenuItem().getId() : null)
                 .menuItemName(item.getMenuItem() != null ? item.getMenuItem().getName() : null)
+                .stationId(item.getStation() != null ? item.getStation().getId() : null)
+                .stationName(item.getStation() != null ? item.getStation().getName() : null)
                 .quantity(item.getQuantity())
                 .unitPrice(item.getUnitPrice())
                 .subtotal(subtotal)

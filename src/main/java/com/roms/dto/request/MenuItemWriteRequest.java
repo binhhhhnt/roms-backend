@@ -13,6 +13,9 @@ public class MenuItemWriteRequest {
     @JsonAlias({"taxCategoryId", "tax_category_id"})
     private Long taxCategoryId;
 
+    @JsonAlias({"stationId", "station_id"})
+    private Long stationId;
+
     @NotBlank @Size(max = 255)
     private String name;
 

@@ -45,6 +45,9 @@ class BillConcurrencyIntegrationTest {
     private ServiceSessionRepository sessionRepository;
 
     @Autowired
+    private KitchenStationRepository kitchenStationRepository;
+
+    @Autowired
     private OrderRepository orderRepository;
 
     @Autowired
@@ -100,9 +103,13 @@ class BillConcurrencyIntegrationTest {
                 .createdBy(ownerUser)
                 .build());
 
+        KitchenStation defaultStation = kitchenStationRepository.findByIsDefaultTrue()
+                .orElseThrow(() -> new IllegalStateException("No default kitchen station found"));
+
         testOrderItem = orderItemRepository.save(OrderItem.builder()
                 .order(testOrder)
                 .menuItem(testMenuItem)
+                .station(defaultStation)
                 .quantity(2)
                 .returnedQuantity(0)
                 .unitPrice(new BigDecimal("50000.00"))

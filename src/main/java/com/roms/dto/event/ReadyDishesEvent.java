@@ -19,6 +19,8 @@ public class ReadyDishesEvent {
     private String tableCode;
     private Long orderItemId;
     private String menuItemName;
+    private Long stationId;
+    private String stationName;
     private Integer quantity;
     private String note;
     private String status;

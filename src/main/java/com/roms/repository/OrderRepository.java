@@ -57,6 +57,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
            "ORDER BY o.createdAt ASC")
     List<Order> findKitchenOrdersFifo(@Param("status") OrderStatus status);
 
+    @Query("SELECT o FROM Order o " +
+           "LEFT JOIN FETCH o.serviceSession s " +
+           "LEFT JOIN FETCH s.table " +
+           "WHERE (:status IS NULL OR o.status = :status) " +
+           "AND EXISTS (SELECT 1 FROM OrderItem oi WHERE oi.order = o " +
+           "AND oi.station.id IN :stationIds " +
+           "AND oi.status <> com.roms.enums.OrderItemStatus.CANCELLED) " +
+           "ORDER BY o.createdAt ASC")
+    List<Order> findKitchenOrdersFifoByStationIds(@Param("status") OrderStatus status,
+                                                  @Param("stationIds") List<Long> stationIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") Long id);

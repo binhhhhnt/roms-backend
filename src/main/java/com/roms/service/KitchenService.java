@@ -17,6 +17,10 @@ public interface KitchenService {
      */
     List<KitchenOrderResponse> getKitchenOrders(OrderStatus status);
 
+    default List<KitchenOrderResponse> getKitchenOrders(OrderStatus status, List<Long> stationIds) {
+        return getKitchenOrders(status);
+    }
+
     /**
      * Retrieve a specific kitchen order by ID.
      *
@@ -43,6 +47,10 @@ public interface KitchenService {
      */
     KitchenOrderResponse cookAll(Long id);
 
+    default KitchenOrderResponse cookAll(Long id, List<Long> stationIds) {
+        return cookAll(id);
+    }
+
     /**
      * Batch action: "Ra tất cả".
      * Transitions all COOKING items to READY, and notifies service staff.
@@ -51,6 +59,10 @@ public interface KitchenService {
      * @return updated kitchen order response
      */
     KitchenOrderResponse readyAll(Long id);
+
+    default KitchenOrderResponse readyAll(Long id, List<Long> stationIds) {
+        return readyAll(id);
+    }
 
     /**
      * Update an individual OrderItem status (PENDING -> COOKING -> READY -> COMPLETED).
@@ -65,5 +77,13 @@ public interface KitchenService {
 
     void printReadyTicket(Long orderId);
 
+    default void printReadyTicket(Long orderId, List<Long> stationIds) {
+        printReadyTicket(orderId);
+    }
+
     void printOrderTicket(Long orderId);
+
+    default void printOrderTicket(Long orderId, List<Long> stationIds) {
+        printOrderTicket(orderId);
+    }
 }
