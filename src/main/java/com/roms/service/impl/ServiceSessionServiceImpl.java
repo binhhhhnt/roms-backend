@@ -3,13 +3,16 @@ package com.roms.service.impl;
 import com.roms.common.PageResponse;
 import com.roms.dto.event.SessionStatusChangedEvent;
 import com.roms.dto.event.TableTransferEvent;
+import com.roms.dto.request.MergeTablesRequest;
 import com.roms.dto.request.TransferTableRequest;
 import com.roms.dto.response.ServiceSessionResponse;
 import com.roms.dto.response.TableTransferHistoryResponse;
+import com.roms.entity.OrderItem;
 import com.roms.entity.RestaurantTable;
 import com.roms.entity.ServiceSession;
 import com.roms.entity.TableTransferHistory;
 import com.roms.entity.User;
+import com.roms.enums.OrderItemStatus;
 import com.roms.enums.OrderStatus;
 import com.roms.enums.QrOrderRequestStatus;
 import com.roms.enums.ServiceSessionStatus;
@@ -18,6 +21,9 @@ import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.exception.UnauthorizedException;
 import com.roms.mapper.TableMapper;
+import com.roms.repository.BillItemRepository;
+import com.roms.repository.BillRepository;
+import com.roms.repository.OrderItemRepository;
 import com.roms.repository.OrderRepository;
 import com.roms.repository.QrOrderRequestRepository;
 import com.roms.repository.RestaurantTableRepository;
@@ -37,7 +43,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Service triển khai nghiệp vụ Quản lý Phiên phục vụ (Service Session) và
@@ -63,16 +75,24 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
         private final TableTransferHistoryRepository transferHistoryRepository;
         private final UserRepository userRepository;
         private final OrderRepository orderRepository;
+        private final BillRepository billRepository;
         private final QrOrderRequestRepository qrOrderRequestRepository;
         private final StompEventPublisher stompEventPublisher;
         private final TableMapper tableMapper;
         private final SessionCodeGenerator sessionCodeGenerator;
+
+        @org.springframework.beans.factory.annotation.Autowired(required = false)
+        private OrderItemRepository orderItemRepository;
+
+        @org.springframework.beans.factory.annotation.Autowired(required = false)
+        private BillItemRepository billItemRepository;
 
         public ServiceSessionServiceImpl(ServiceSessionRepository sessionRepository,
                         RestaurantTableRepository tableRepository,
                         TableTransferHistoryRepository transferHistoryRepository,
                         UserRepository userRepository,
                         OrderRepository orderRepository,
+                        BillRepository billRepository,
                         QrOrderRequestRepository qrOrderRequestRepository,
                         StompEventPublisher stompEventPublisher,
                         TableMapper tableMapper,
@@ -82,6 +102,7 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 this.transferHistoryRepository = transferHistoryRepository;
                 this.userRepository = userRepository;
                 this.orderRepository = orderRepository;
+                this.billRepository = billRepository;
                 this.qrOrderRequestRepository = qrOrderRequestRepository;
                 this.stompEventPublisher = stompEventPublisher;
                 this.tableMapper = tableMapper;
@@ -148,9 +169,11 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                         }
                 }
 
-                // 5. Kiểm tra bàn đã có phiên phục vụ nào đang ACTIVE hay chưa
+                // 5. Kiểm tra bàn đã có phiên phục vụ nào đang ACTIVE hay chưa (kể cả đang gộp vào bàn khác)
                 boolean hasActiveSession = sessionRepository.existsByTableIdAndStatus(tableId,
-                                ServiceSessionStatus.ACTIVE);
+                                ServiceSessionStatus.ACTIVE)
+                                || (table.getMergedIntoSession() != null
+                                                && table.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE);
                 if (hasActiveSession) {
                         throw new BusinessRuleException(
                                         "Table " + table.getTableCode() + " already has an active service session",
@@ -251,14 +274,37 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                                         "PENDING_QR_ORDERS_EXIST");
                 }
 
-                // 5. Kiểm tra đóng phiên : Chỉ cho phép đóng khi phiên KHÔNG có order nào hoặc
-                // toàn bộ order đã bị CANCELLED
+                // 5. Kiểm tra đóng phiên: Chỉ cho phép đóng khi không còn món chưa thanh toán hoặc chưa hủy/trả
                 boolean hasNonCancelledOrders = orderRepository.existsByServiceSessionIdAndStatusNot(sessionId,
                                 OrderStatus.CANCELLED);
                 if (hasNonCancelledOrders) {
-                        throw new BusinessRuleException(
-                                        "Bàn đã phát sinh đơn hàng, không thể đóng. Vui lòng thực hiện tính tiền hoặc hủy toàn bộ đơn trước.",
-                                        "SESSION_CANNOT_CLOSE_WITHOUT_BILL");
+                        boolean hasUnbilledOrUnfinished = true;
+                        if (orderItemRepository != null && billItemRepository != null) {
+                                List<OrderItem> allItems = orderItemRepository.findAllBySessionIdWithMenuItem(sessionId);
+                                Map<Long, Integer> billedMap = new java.util.HashMap<>();
+                                for (Object[] row : billItemRepository.sumBilledQuantitiesBySessionId(sessionId)) {
+                                        billedMap.put(((Number) row[0]).longValue(), ((Number) row[1]).intValue());
+                                }
+                                hasUnbilledOrUnfinished = allItems.stream().anyMatch(i -> {
+                                        if (i.getStatus() == OrderItemStatus.PENDING
+                                                        || i.getStatus() == OrderItemStatus.COOKING
+                                                        || i.getStatus() == OrderItemStatus.READY) {
+                                                return true;
+                                        }
+                                        if (i.getStatus() == OrderItemStatus.COMPLETED) {
+                                                int returned = i.getReturnedQuantity() != null ? i.getReturnedQuantity() : 0;
+                                                int effective = (i.getQuantity() != null ? i.getQuantity() : 0) - returned;
+                                                int billed = billedMap.getOrDefault(i.getId(), 0);
+                                                return (effective - billed) > 0;
+                                        }
+                                        return false;
+                                });
+                        }
+                        if (hasUnbilledOrUnfinished) {
+                                throw new BusinessRuleException(
+                                                "Bàn đã phát sinh đơn hàng chưa thanh toán hết, không thể đóng. Vui lòng thực hiện tính tiền hoặc hủy toàn bộ đơn trước.",
+                                                "SESSION_CANNOT_CLOSE_WITHOUT_BILL");
+                        }
                 }
 
                 // 6. Ghi nhận người đóng và thời điểm đóng phiên
@@ -272,6 +318,17 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 session.setClosedBy(closedByUser);
 
                 ServiceSession savedSession = sessionRepository.save(session);
+
+                // Giải phóng tất cả các bàn phụ đang gộp vào phiên này
+                List<RestaurantTable> mergedTables = tableRepository
+                                .findByMergedIntoSessionIdForUpdateOrderByIdAsc(savedSession.getId());
+                if (!mergedTables.isEmpty()) {
+                        for (RestaurantTable mergedTable : mergedTables) {
+                                mergedTable.setMergedIntoSession(null);
+                        }
+                        tableRepository.saveAll(mergedTables);
+                }
+
                 log.info("Closed service session id: {} for table: {} by user: {}",
                                 savedSession.getId(), session.getTable().getTableCode(), principal.getUsername());
 
@@ -287,6 +344,17 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                 stompEventPublisher.publishAfterCommit(
                                 StompDestinations.tables(),
                                 sessionClosedEvent);
+                for (RestaurantTable mergedTable : mergedTables) {
+                        stompEventPublisher.publishAfterCommit(
+                                        StompDestinations.tables(),
+                                        SessionStatusChangedEvent.builder()
+                                                        .sessionId(savedSession.getId())
+                                                        .tableId(mergedTable.getId())
+                                                        .tableName(mergedTable.getTableCode())
+                                                        .status(ServiceSessionStatus.CLOSED)
+                                                        .occurredAt(session.getClosedAt())
+                                                        .build());
+                }
                 stompEventPublisher.publishAfterCommit(
                                 StompDestinations.sessionOrders(savedSession.getId()),
                                 sessionClosedEvent);
@@ -393,21 +461,53 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                                         "SESSION_NOT_ACTIVE");
                 }
 
-                RestaurantTable fromTable = session.getTable();
+                RestaurantTable primaryFromTable = session.getTable();
                 Long toTableId = request.getToTableId();
+                Long requestedFromId = request.getFromTableId() != null
+                                ? request.getFromTableId()
+                                : primaryFromTable.getId();
 
-                // 4. Kiểm tra bàn đích không được trùng bàn hiện tại
-                if (fromTable.getId().equals(toTableId)) {
+                // 4. Kiểm tra bàn đích không được trùng bàn xuất phát
+                if (requestedFromId.equals(toTableId)) {
                         throw new BusinessRuleException(
                                         "Cannot transfer to the same table",
                                         "TRANSFER_SAME_TABLE");
                 }
 
-                // 5. Kiểm tra bàn đích có tồn tại và đang hoạt động không
-                RestaurantTable toTable = tableRepository.findById(toTableId)
-                                .orElseThrow(() -> new ResourceNotFoundException(
-                                                "TABLE_NOT_FOUND",
-                                                "Target table not found with id: " + toTableId));
+                // 5. Khóa bàn xuất phát và bàn đích theo thứ tự id ASC để chống deadlock
+                List<Long> lockTableIds = java.util.List.of(requestedFromId, toTableId).stream()
+                                .distinct()
+                                .sorted()
+                                .toList();
+                Map<Long, RestaurantTable> lockedTableMap = tableRepository
+                                .findByIdInForUpdateOrderByIdAsc(lockTableIds)
+                                .stream()
+                                .collect(Collectors.toMap(RestaurantTable::getId, t -> t));
+
+                RestaurantTable fromTable = lockedTableMap.get(requestedFromId);
+                if (fromTable == null) {
+                        throw new ResourceNotFoundException(
+                                        "TABLE_NOT_FOUND",
+                                        "Source table not found with id: " + requestedFromId);
+                }
+
+                boolean isPrimaryTransfer = requestedFromId.equals(primaryFromTable.getId());
+                boolean isSecondaryMergedTransfer = !isPrimaryTransfer
+                                && fromTable.getMergedIntoSession() != null
+                                && fromTable.getMergedIntoSession().getId().equals(sessionId);
+
+                if (!isPrimaryTransfer && !isSecondaryMergedTransfer) {
+                        throw new BusinessRuleException(
+                                        "Source table does not belong to this service session",
+                                        "TABLE_NOT_IN_SESSION");
+                }
+
+                RestaurantTable toTable = lockedTableMap.get(toTableId);
+                if (toTable == null) {
+                        throw new ResourceNotFoundException(
+                                        "TABLE_NOT_FOUND",
+                                        "Target table not found with id: " + toTableId);
+                }
 
                 if (!Boolean.TRUE.equals(toTable.getIsActive())) {
                         throw new BusinessRuleException(
@@ -426,9 +526,11 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                         }
                 });
 
-                // 6. Kiểm tra bàn đích có đang có phiên ACTIVE nào khác không
+                // 6. Kiểm tra bàn đích có đang có phiên ACTIVE nào khác không (kể cả đang gộp)
                 boolean targetHasActiveSession = sessionRepository.existsByTableIdAndStatus(toTableId,
-                                ServiceSessionStatus.ACTIVE);
+                                ServiceSessionStatus.ACTIVE)
+                                || (toTable.getMergedIntoSession() != null
+                                                && toTable.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE);
                 if (targetHasActiveSession) {
                         throw new BusinessRuleException(
                                         "Target table " + toTable.getTableCode()
@@ -450,9 +552,17 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
                                 .build();
                 TableTransferHistory savedHistory = transferHistoryRepository.save(transferHistory);
 
-                // 8. Cập nhật bàn mới cho phiên phục vụ
-                session.setTable(toTable);
-                ServiceSession savedSession = sessionRepository.save(session);
+                // 8. Cập nhật bàn mới: nếu là bàn phụ trong nhóm gộp thì chỉ chuyển riêng bàn phụ đó
+                ServiceSession savedSession;
+                if (isSecondaryMergedTransfer) {
+                        fromTable.setMergedIntoSession(null);
+                        toTable.setMergedIntoSession(session);
+                        tableRepository.saveAll(List.of(fromTable, toTable));
+                        savedSession = session;
+                } else {
+                        session.setTable(toTable);
+                        savedSession = sessionRepository.save(session);
+                }
 
                 log.info("Transferred session id: {} from table {} to table {} by user: {}",
                                 sessionId, fromTable.getTableCode(), toTable.getTableCode(), principal.getUsername());
@@ -482,6 +592,157 @@ public class ServiceSessionServiceImpl implements ServiceSessionService {
          *         trang
          * @throws ResourceNotFoundException Nếu phiên phục vụ không tồn tại
          */
+        @Override
+        @Transactional
+        public ServiceSessionResponse mergeTables(Long sessionId, MergeTablesRequest request) {
+                UserPrincipal principal = SecurityUtils.getCurrentUserPrincipal()
+                                .orElseThrow(() -> new UnauthorizedException("User not authenticated"));
+
+                User mergedByUser = userRepository.findById(principal.getId())
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
+                                                "User not found with id: " + principal.getId()));
+
+                ServiceSession primaryMeta = sessionRepository.findByIdWithDetails(sessionId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
+                                                "Service session not found with id: " + sessionId));
+
+                if (primaryMeta.getStatus() != ServiceSessionStatus.ACTIVE) {
+                        throw new BusinessRuleException(
+                                        "Cannot merge into a closed service session",
+                                        "SESSION_NOT_ACTIVE");
+                }
+
+                Long primaryTableId = primaryMeta.getTable().getId();
+                Set<Long> targetTableIds = new LinkedHashSet<>(request.getTableIds());
+                if (targetTableIds.contains(primaryTableId)) {
+                        throw new BusinessRuleException(
+                                        "Cannot merge a table into its own session",
+                                        "MERGE_SAME_TABLE");
+                }
+
+                // 1. Canonical lock order: lock all involved RestaurantTable rows by id ASC
+                Set<Long> allTableIds = new HashSet<>(targetTableIds);
+                allTableIds.add(primaryTableId);
+                List<Long> sortedTableIds = allTableIds.stream().sorted().toList();
+
+                List<RestaurantTable> lockedTables = tableRepository.findByIdInForUpdateOrderByIdAsc(sortedTableIds);
+                Map<Long, RestaurantTable> tableById = lockedTables.stream()
+                                .collect(Collectors.toMap(RestaurantTable::getId, t -> t));
+
+                if (tableById.size() != sortedTableIds.size()) {
+                        throw new ResourceNotFoundException("TABLE_NOT_FOUND", "One or more tables were not found");
+                }
+
+                RestaurantTable primaryTable = tableById.get(primaryTableId);
+                List<RestaurantTable> targetTables = new ArrayList<>(targetTableIds.size());
+                for (Long tid : targetTableIds) {
+                        RestaurantTable t = tableById.get(tid);
+                        if (!Boolean.TRUE.equals(t.getIsActive())) {
+                                throw new BusinessRuleException(
+                                                "Cannot merge inactive table: " + t.getTableCode(),
+                                                "TARGET_TABLE_INACTIVE");
+                        }
+                        if (t.getMergedIntoSession() != null
+                                        && t.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE) {
+                                throw new BusinessRuleException(
+                                                "Bàn " + t.getTableCode() + " đã thuộc một nhóm gộp khác",
+                                                "TABLE_ALREADY_MERGED");
+                        }
+                        targetTables.add(t);
+                }
+
+                // 2. Find any ACTIVE sessions on target tables, then lock all sessions by id ASC
+                List<ServiceSession> targetActiveSessions = sessionRepository
+                                .findByTableIdInAndStatus(targetTableIds, ServiceSessionStatus.ACTIVE);
+
+                Set<Long> allSessionIds = new HashSet<>();
+                allSessionIds.add(sessionId);
+                for (ServiceSession s : targetActiveSessions) {
+                        allSessionIds.add(s.getId());
+                }
+                List<Long> sortedSessionIds = allSessionIds.stream().sorted().toList();
+
+                List<ServiceSession> lockedSessions = sessionRepository
+                                .findByIdInForUpdateOrderByIdAsc(sortedSessionIds);
+                Map<Long, ServiceSession> sessionById = lockedSessions.stream()
+                                .collect(Collectors.toMap(ServiceSession::getId, s -> s));
+
+                ServiceSession primarySession = sessionById.get(sessionId);
+                if (primarySession == null || primarySession.getStatus() != ServiceSessionStatus.ACTIVE) {
+                        throw new BusinessRuleException("Primary service session is not ACTIVE", "SESSION_NOT_ACTIVE");
+                }
+
+                if (billRepository.existsByServiceSessionIdIn(sortedSessionIds)) {
+                        throw new BusinessRuleException(
+                                        "Không thể gộp bàn khi đã có hóa đơn tách được thanh toán trong phiên",
+                                        "SESSION_HAS_BILLS");
+                }
+
+                List<Long> secondarySessionIds = new ArrayList<>();
+                List<ServiceSession> secondarySessions = new ArrayList<>();
+                for (ServiceSession s : lockedSessions) {
+                        if (!s.getId().equals(sessionId)) {
+                                if (s.getStatus() != ServiceSessionStatus.ACTIVE) {
+                                        throw new BusinessRuleException(
+                                                        "Target session is no longer ACTIVE",
+                                                        "SESSION_NOT_ACTIVE");
+                                }
+                                secondarySessionIds.add(s.getId());
+                                secondarySessions.add(s);
+                        }
+                }
+
+                // 3. Reassign orders & QR requests from secondary sessions to primary session in batch
+                LocalDateTime now = LocalDateTime.now();
+                if (!secondarySessionIds.isEmpty()) {
+                        orderRepository.reassignSessionForOrders(secondarySessionIds, primarySession);
+                        qrOrderRequestRepository.reassignSessionForQrRequests(secondarySessionIds, primarySession);
+
+                        for (ServiceSession sec : secondarySessions) {
+                                sec.setStatus(ServiceSessionStatus.CLOSED);
+                                sec.setClosedAt(now);
+                                sec.setClosedBy(mergedByUser);
+                        }
+                        sessionRepository.saveAll(secondarySessions);
+                }
+
+                // 4. Mark all target tables as merged into primarySession
+                for (RestaurantTable targetTable : targetTables) {
+                        targetTable.setMergedIntoSession(primarySession);
+                }
+                tableRepository.saveAll(targetTables);
+
+                log.info("Merged tables {} into primary table {} (sessionId={}) by user {}",
+                                targetTables.stream().map(RestaurantTable::getTableCode).toList(),
+                                primaryTable.getTableCode(), primarySession.getId(), principal.getUsername());
+
+                // 5. Publish STOMP updates
+                for (RestaurantTable targetTable : targetTables) {
+                        stompEventPublisher.publishAfterCommit(
+                                        StompDestinations.tables(),
+                                        SessionStatusChangedEvent.builder()
+                                                        .sessionId(primarySession.getId())
+                                                        .tableId(targetTable.getId())
+                                                        .tableName(targetTable.getTableCode())
+                                                        .status(ServiceSessionStatus.ACTIVE)
+                                                        .occurredAt(now)
+                                                        .build());
+                }
+                stompEventPublisher.publishAfterCommit(
+                                StompDestinations.sessionOrders(primarySession.getId()),
+                                SessionStatusChangedEvent.builder()
+                                                .sessionId(primarySession.getId())
+                                                .tableId(primaryTable.getId())
+                                                .tableName(primaryTable.getTableCode())
+                                                .status(ServiceSessionStatus.ACTIVE)
+                                                .occurredAt(now)
+                                                .build());
+
+                return tableMapper.toSessionResponse(primarySession);
+        }
+
         @Override
         @Transactional(readOnly = true)
         public PageResponse<TableTransferHistoryResponse> getTransferHistory(Long sessionId, Pageable pageable) {

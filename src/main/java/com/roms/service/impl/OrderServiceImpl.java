@@ -56,6 +56,29 @@ public class OrderServiceImpl implements OrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private KitchenStationRepository kitchenStationRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RestaurantTableRepository restaurantTableRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BillItemRepository billItemRepository;
+
+    private boolean isTableAssignedToSession(Long tableId, ServiceSession session) {
+        if (tableId == null || session == null) {
+            return false;
+        }
+        if (session.getTable() != null && tableId.equals(session.getTable().getId())) {
+            return true;
+        }
+        if (restaurantTableRepository != null) {
+            return restaurantTableRepository.findWithAreaById(tableId)
+                    .map(t -> t.getMergedIntoSession() != null
+                            && t.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE
+                            && session.getId().equals(t.getMergedIntoSession().getId()))
+                    .orElse(false);
+        }
+        return false;
+    }
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -92,8 +115,7 @@ public class OrderServiceImpl implements OrderService {
 
         if (role == UserRole.TABLE_ACCOUNT) {
             Long userTableId = currentUser.getTableId();
-            Long sessionTableId = session.getTable() != null ? session.getTable().getId() : null;
-            if (userTableId == null || !userTableId.equals(sessionTableId)) {
+            if (!isTableAssignedToSession(userTableId, session)) {
                 throw new ForbiddenException("Table account cannot place orders for other tables");
             }
         }
@@ -326,19 +348,23 @@ public class OrderServiceImpl implements OrderService {
                 ServiceSession session = serviceSessionRepository.findById(sid)
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("Session not found with id: " + sid));
-                Long sessionTableId = session.getTable() != null ? session.getTable().getId() : null;
-                if (!Objects.equals(currentUser.getTableId(), sessionTableId)) {
+                if (!isTableAssignedToSession(currentUser.getTableId(), session)) {
                     throw new ForbiddenException("Cannot view orders from other tables");
                 }
                 targetSessionId = sessionId;
             } else {
-                // If tablet does not supply sessionId, check current ACTIVE session
+                // If tablet does not supply sessionId, check current ACTIVE session (including merged)
                 Long tableId = currentUser.getTableId();
                 if (tableId == null) {
                     return Collections.emptyList();
                 }
                 Optional<ServiceSession> activeSession = serviceSessionRepository.findByTableIdAndStatus(
                         tableId, ServiceSessionStatus.ACTIVE);
+                if (activeSession.isEmpty() && restaurantTableRepository != null) {
+                    activeSession = restaurantTableRepository.findWithAreaById(tableId)
+                            .map(RestaurantTable::getMergedIntoSession)
+                            .filter(s -> s.getStatus() == ServiceSessionStatus.ACTIVE);
+                }
                 if (activeSession.isEmpty()) {
                     return Collections.emptyList();
                 }
@@ -791,13 +817,15 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessRuleException("SESSION_NOT_ACTIVE", "Cannot return items for a closed service session");
         }
 
-        if (billRepository.existsByServiceSessionId(sessionId)) {
-            throw new BusinessRuleException("BILL_ALREADY_EXISTS",
-                    "Cannot return items because a bill already exists for this session");
-        }
-
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new BusinessRuleException("EMPTY_ITEMS", "No items provided for return");
+        }
+
+        Map<Long, Integer> billedQtyMap = new HashMap<>();
+        if (billItemRepository != null) {
+            for (Object[] row : billItemRepository.sumBilledQuantitiesBySessionId(sessionId)) {
+                billedQtyMap.put(((Number) row[0]).longValue(), ((Number) row[1]).intValue());
+            }
         }
 
         // 1. Lock all target order items in ascending ID order
@@ -850,11 +878,13 @@ public class OrderServiceImpl implements OrderService {
             }
 
             int currentReturned = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
+            int alreadyBilled = billedQtyMap.getOrDefault(itemId, 0);
+            int maxReturnable = item.getQuantity() - alreadyBilled;
             int targetReturn = targetReturnQtyByItemId.get(itemId);
-            if (targetReturn < 0 || targetReturn > item.getQuantity()) {
+            if (targetReturn < 0 || targetReturn > maxReturnable) {
                 throw new BusinessRuleException("INVALID_RETURN_QUANTITY",
                         "Target return quantity (" + targetReturn
-                                + ") must be between 0 and ordered quantity (" + item.getQuantity() + ") for item #" + itemId);
+                                + ") must be between 0 and unbilled quantity (" + maxReturnable + ") for item #" + itemId);
             }
 
             int delta = targetReturn - currentReturned;

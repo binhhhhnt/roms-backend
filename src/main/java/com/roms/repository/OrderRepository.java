@@ -1,12 +1,14 @@
 package com.roms.repository;
 
 import com.roms.entity.Order;
+import com.roms.entity.ServiceSession;
 import com.roms.enums.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,6 +23,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByServiceSessionId(Long serviceSessionId);
     List<Order> findByStatus(OrderStatus status);
     List<Order> findByServiceSessionIdAndStatus(Long serviceSessionId, OrderStatus status);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Order o SET o.serviceSession = :targetSession WHERE o.serviceSession.id IN :sourceSessionIds")
+    int reassignSessionForOrders(@Param("sourceSessionIds") Collection<Long> sourceSessionIds,
+                                 @Param("targetSession") ServiceSession targetSession);
 
     @Query("SELECT o FROM Order o WHERE (:sessionId IS NULL OR o.serviceSession.id = :sessionId) AND (:status IS NULL OR o.status = :status) ORDER BY o.createdAt DESC")
     List<Order> findOrdersFiltered(@Param("sessionId") Long sessionId, @Param("status") OrderStatus status);

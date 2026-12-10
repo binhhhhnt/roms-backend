@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,12 @@ import java.util.Optional;
 public interface ServiceSessionRepository extends JpaRepository<ServiceSession, Long> {
 
     Optional<ServiceSession> findByTableIdAndStatus(Long tableId, ServiceSessionStatus status);
+
+    List<ServiceSession> findByTableIdInAndStatus(Collection<Long> tableIds, ServiceSessionStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ServiceSession s JOIN FETCH s.table WHERE s.id IN :ids ORDER BY s.id ASC")
+    List<ServiceSession> findByIdInForUpdateOrderByIdAsc(@Param("ids") Collection<Long> ids);
 
     long countByStatus(ServiceSessionStatus status);
 

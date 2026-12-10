@@ -4,6 +4,7 @@ import com.roms.common.ApiResponse;
 import com.roms.common.PageResponse;
 import com.roms.dto.request.CreateTableRequest;
 import com.roms.dto.request.GenerateTableQrRequest;
+import com.roms.dto.request.UpdateTableLayoutRequest;
 import com.roms.dto.request.UpdateTableRequest;
 import com.roms.dto.request.UpdateTableStatusRequest;
 import com.roms.dto.response.GenerateTableQrResponse;
@@ -164,5 +165,16 @@ public class TableController {
             @Valid @RequestBody GenerateTableQrRequest request) {
         GenerateTableQrResponse response = tableService.generateQrTokens(request);
         return ResponseEntity.ok(ApiResponse.success("QR tokens generated successfully", response));
+    }
+
+    /**
+     * Cập nhật bố cục vị trí bàn theo khu vực (chỉ OWNER).
+     */
+    @PutMapping("/layout")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<ApiResponse<List<TableResponse>>> updateTableLayout(
+            @Valid @RequestBody UpdateTableLayoutRequest request) {
+        List<TableResponse> updated = tableService.updateTableLayout(request);
+        return ResponseEntity.ok(ApiResponse.success("Table layout updated successfully", updated));
     }
 }

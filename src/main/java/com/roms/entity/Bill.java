@@ -26,11 +26,11 @@ public class Bill {
     @Column(name = "bill_code", nullable = false, unique = true, length = 30)
     private String billCode;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "service_session_id", nullable = false, unique = true)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "service_session_id", nullable = false)
     private ServiceSession serviceSession;
 
-    @Column(name = "table_code", nullable = false, length = 20)
+    @Column(name = "table_code", nullable = false, length = 255)
     private String tableCode;
 
     @Column(name = "amount_before_discount", nullable = false, precision = 14, scale = 2)

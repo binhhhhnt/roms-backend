@@ -22,11 +22,27 @@ public class RestaurantTable {
 
     public RestaurantTable(Long id, String tableCode, Integer capacity, Area area,
                            Boolean isActive, String qrToken, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this(id, tableCode, capacity, area, isActive, null, null, qrToken, createdAt, updatedAt);
+    }
+
+    public RestaurantTable(Long id, String tableCode, Integer capacity, Area area,
+                           Boolean isActive, Integer gridRow, Integer gridCol,
+                           String qrToken, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this(id, tableCode, capacity, area, isActive, gridRow, gridCol, null, qrToken, createdAt, updatedAt);
+    }
+
+    public RestaurantTable(Long id, String tableCode, Integer capacity, Area area,
+                           Boolean isActive, Integer gridRow, Integer gridCol,
+                           ServiceSession mergedIntoSession,
+                           String qrToken, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
         this.tableCode = tableCode;
         this.capacity = capacity;
         this.area = area;
         this.isActive = isActive != null ? isActive : true;
+        this.gridRow = gridRow;
+        this.gridCol = gridCol;
+        this.mergedIntoSession = mergedIntoSession;
         this.qrToken = qrToken;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -49,6 +65,16 @@ public class RestaurantTable {
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
+
+    @Column(name = "grid_row")
+    private Integer gridRow;
+
+    @Column(name = "grid_col")
+    private Integer gridCol;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "merged_into_session_id")
+    private ServiceSession mergedIntoSession;
 
     @Column(name = "qr_token", nullable = false, unique = true, length = 64)
     private String qrToken;

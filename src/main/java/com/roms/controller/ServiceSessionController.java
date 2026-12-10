@@ -3,6 +3,7 @@ package com.roms.controller;
 import com.roms.common.ApiResponse;
 import com.roms.common.PageResponse;
 import com.roms.dto.request.ReturnOrderItemsRequest;
+import com.roms.dto.request.MergeTablesRequest;
 import com.roms.dto.request.TransferTableRequest;
 import com.roms.dto.response.DirectSaleItemDto;
 import com.roms.dto.response.ServiceSessionResponse;
@@ -140,6 +141,18 @@ public class ServiceSessionController {
             @Valid @RequestBody TransferTableRequest request) {
         ServiceSessionResponse session = sessionService.transferTable(sessionId, request);
         return ResponseEntity.ok(ApiResponse.success("Table transferred successfully", session));
+    }
+
+    /**
+     * Gộp nhiều bàn (trống hoặc đang có khách) vào phiên phục vụ hiện tại.
+     */
+    @PostMapping("/{sessionId}/merge")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    public ResponseEntity<ApiResponse<ServiceSessionResponse>> mergeTables(
+            @PathVariable Long sessionId,
+            @Valid @RequestBody MergeTablesRequest request) {
+        ServiceSessionResponse session = sessionService.mergeTables(sessionId, request);
+        return ResponseEntity.ok(ApiResponse.success("Tables merged successfully", session));
     }
 
     /**

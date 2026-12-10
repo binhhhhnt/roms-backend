@@ -23,5 +23,6 @@ public class BillPreviewResponse {
     private BigDecimal totalTax;
     private BigDecimal amountBeforeDiscount;
     private List<PromotionDto> availablePromotions;
+    private List<BillResponse> paidBills;
 }
 

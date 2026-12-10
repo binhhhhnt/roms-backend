@@ -3,10 +3,7 @@ package com.roms.service.impl;
 import com.roms.dto.request.UpdateSettingRequest;
 import com.roms.dto.response.RestaurantSettingResponse;
 import com.roms.entity.RestaurantSetting;
-import com.roms.enums.QrOrderRequestStatus;
-import com.roms.exception.BusinessRuleException;
 import com.roms.mapper.RestaurantSettingMapper;
-import com.roms.repository.QrOrderRequestRepository;
 import com.roms.repository.RestaurantSettingRepository;
 import com.roms.service.RestaurantSettingService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +18,6 @@ public class RestaurantSettingServiceImpl implements RestaurantSettingService {
 
     private final RestaurantSettingRepository settingRepository;
     private final RestaurantSettingMapper settingMapper;
-    private final QrOrderRequestRepository qrOrderRequestRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -69,13 +65,6 @@ public class RestaurantSettingServiceImpl implements RestaurantSettingService {
             setting.setReadyTicketPaperSize(request.getReadyTicketPaperSize());
         }
         if (request.getQrOrderingEnabled() != null) {
-            if (Boolean.FALSE.equals(request.getQrOrderingEnabled())
-                    && Boolean.TRUE.equals(setting.getQrOrderingEnabled())
-                    && qrOrderRequestRepository.existsByStatus(QrOrderRequestStatus.PENDING_CONFIRMATION)) {
-                throw new BusinessRuleException(
-                        "Cannot disable QR ordering while there are QR order requests pending confirmation.",
-                        "QR_DISABLE_BLOCKED_BY_PENDING_ORDERS");
-            }
             setting.setQrOrderingEnabled(request.getQrOrderingEnabled());
         }
 

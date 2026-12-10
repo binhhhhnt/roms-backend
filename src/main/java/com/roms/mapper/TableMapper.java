@@ -9,6 +9,8 @@ import com.roms.entity.TableTransferHistory;
 import com.roms.enums.ServiceSessionStatus;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * Mapper chuyển đổi giữa các thực thể JPA (RestaurantTable, ServiceSession, TableTransferHistory)
  * và các đối tượng DTO phản hồi (TableResponse, ServiceSessionResponse, TableTransferHistoryResponse).
@@ -35,6 +37,8 @@ public class TableMapper {
                 .areaId(table.getArea() != null ? table.getArea().getId() : null)
                 .area(table.getArea() != null ? table.getArea().getName() : null)
                 .isActive(table.getIsActive())
+                .gridRow(table.getGridRow())
+                .gridCol(table.getGridCol())
                 .createdAt(table.getCreatedAt())
                 .updatedAt(table.getUpdatedAt())
                 .build();
@@ -53,6 +57,10 @@ public class TableMapper {
      * @return TableResponse DTO bàn ăn kèm trạng thái thực tế
      */
     public TableResponse toResponseWithStatus(RestaurantTable table, ServiceSession activeSession) {
+        return toResponseWithStatus(table, activeSession, List.of());
+    }
+
+    public TableResponse toResponseWithStatus(RestaurantTable table, ServiceSession activeSession, List<String> mergedTableCodes) {
         TableResponse response = toResponse(table);
         if (response == null) {
             return null;
@@ -64,6 +72,12 @@ public class TableMapper {
             response.setRealtimeStatus("OCCUPIED");
             response.setActiveSessionId(activeSession.getId());
             response.setActiveSessionCode(activeSession.getSessionCode());
+            if (activeSession.getTable() != null) {
+                response.setPrimaryTableCode(activeSession.getTable().getTableCode());
+            }
+            if (mergedTableCodes != null && mergedTableCodes.size() > 1) {
+                response.setMergedTableCodes(mergedTableCodes);
+            }
         } else {
             response.setRealtimeStatus("EMPTY");
         }

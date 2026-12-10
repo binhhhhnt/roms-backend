@@ -182,6 +182,11 @@ public class QrOrderingServiceImpl implements QrOrderingService {
 
         Optional<ServiceSession> activeSessionOpt = sessionRepository.findByTableIdAndStatus(
                 table.getId(), ServiceSessionStatus.ACTIVE);
+        if (activeSessionOpt.isEmpty()
+                && table.getMergedIntoSession() != null
+                && table.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE) {
+            activeSessionOpt = Optional.of(table.getMergedIntoSession());
+        }
         if (activeSessionOpt.isEmpty()) {
             return QrOrdersTrackingResponse.builder()
                     .sessionId(null)
@@ -377,6 +382,10 @@ public class QrOrderingServiceImpl implements QrOrderingService {
     }
 
     private ServiceSession getOrCreateActiveSession(RestaurantTable table) {
+        if (table.getMergedIntoSession() != null
+                && table.getMergedIntoSession().getStatus() == ServiceSessionStatus.ACTIVE) {
+            return table.getMergedIntoSession();
+        }
         Optional<ServiceSession> existing = sessionRepository.findByTableIdAndStatus(
                 table.getId(), ServiceSessionStatus.ACTIVE);
         if (existing.isPresent()) {

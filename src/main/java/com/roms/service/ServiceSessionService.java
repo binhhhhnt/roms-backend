@@ -1,6 +1,7 @@
 package com.roms.service;
 
 import com.roms.common.PageResponse;
+import com.roms.dto.request.MergeTablesRequest;
 import com.roms.dto.request.TransferTableRequest;
 import com.roms.dto.response.ServiceSessionResponse;
 import com.roms.dto.response.TableTransferHistoryResponse;
@@ -63,6 +64,8 @@ public interface ServiceSessionService {
      * @return ServiceSessionResponse Thông tin phiên phục vụ sau khi chuyển
      */
     ServiceSessionResponse transferTable(Long sessionId, TransferTableRequest request);
+
+    ServiceSessionResponse mergeTables(Long sessionId, MergeTablesRequest request);
 
     /**
      * Lấy lịch sử chuyển bàn của một phiên phục vụ cụ thể.

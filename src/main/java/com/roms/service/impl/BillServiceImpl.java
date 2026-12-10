@@ -41,6 +41,8 @@ import java.util.stream.Collectors;
 public class BillServiceImpl implements BillService {
 
         private final BillRepository billRepository;
+        private final BillItemRepository billItemRepository;
+        private final RestaurantTableRepository tableRepository;
         private final ServiceSessionRepository sessionRepository;
         private final OrderRepository orderRepository;
         private final OrderItemRepository orderItemRepository;
@@ -81,19 +83,22 @@ public class BillServiceImpl implements BillService {
                                         "SESSION_HAS_UNFINISHED_ITEMS");
                 }
 
-                // Filter effective completed items
+                // Filter effective completed items minus already-billed quantities
+                Map<Long, Integer> billedQtyMap = getBilledQtyMap(sessionId);
                 List<BillPreviewItemDto> previewItems = allItems.stream()
                                 .filter(i -> i.getStatus() == OrderItemStatus.COMPLETED)
                                 .map(i -> {
                                         int returnedQty = i.getReturnedQuantity() != null ? i.getReturnedQuantity() : 0;
                                         int effectiveQty = (i.getQuantity() != null ? i.getQuantity() : 0)
                                                         - returnedQty;
-                                        if (effectiveQty <= 0)
+                                        int alreadyBilled = billedQtyMap.getOrDefault(i.getId(), 0);
+                                        int remainingQty = effectiveQty - alreadyBilled;
+                                        if (remainingQty <= 0)
                                                 return null;
 
                                         BigDecimal unitPrice = i.getUnitPrice() != null ? i.getUnitPrice()
                                                         : BigDecimal.ZERO;
-                                        BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(effectiveQty));
+                                        BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(remainingQty));
 
                                         return BillPreviewItemDto.builder()
                                                         .orderItemId(i.getId())
@@ -101,7 +106,7 @@ public class BillServiceImpl implements BillService {
                                                                         : null)
                                                         .itemName(i.getMenuItem() != null ? i.getMenuItem().getName()
                                                                         : "Món")
-                                                        .quantity(effectiveQty)
+                                                        .quantity(remainingQty)
                                                         .unitPrice(unitPrice)
                                                         .taxRate(i.getTaxRate() != null ? i.getTaxRate()
                                                                         : BigDecimal.ZERO)
@@ -158,10 +163,15 @@ public class BillServiceImpl implements BillService {
                                 .filter(Objects::nonNull)
                                 .toList();
 
+                List<BillResponse> paidBills = billRepository.findAllByServiceSessionIdOrderByIdAsc(sessionId)
+                                .stream()
+                                .map(this::mapToBillResponse)
+                                .toList();
+
                 return BillPreviewResponse.builder()
                                 .sessionId(session.getId())
                                 .sessionCode(session.getSessionCode())
-                                .tableCode(session.getTable().getTableCode())
+                                .tableCode(resolveCombinedTableCode(session))
                                 .openedAt(session.getOpenedAt())
                                 .items(previewItems)
                                 .subtotal(subtotal)
@@ -170,6 +180,7 @@ public class BillServiceImpl implements BillService {
                                 .totalTax(totalTax)
                                 .amountBeforeDiscount(amountBeforeDiscount)
                                 .availablePromotions(availablePromos)
+                                .paidBills(paidBills)
                                 .build();
         }
 
@@ -200,10 +211,6 @@ public class BillServiceImpl implements BillService {
                                         "PENDING_QR_ORDERS_EXIST");
                 }
 
-                if (billRepository.findByServiceSessionId(sessionId).isPresent()) {
-                        throw new BusinessRuleException("Bill already exists for this session", "BILL_ALREADY_EXISTS");
-                }
-
                 List<OrderItem> allItems = orderItemRepository.findAllBySessionIdWithMenuItem(sessionId);
 
                 // Precondition check: all non-cancelled order items must be COMPLETED
@@ -217,24 +224,52 @@ public class BillServiceImpl implements BillService {
                                         "SESSION_HAS_UNFINISHED_ITEMS");
                 }
 
-                List<OrderItem> effectiveOrderItems = allItems.stream()
-                                .filter(i -> i.getStatus() == OrderItemStatus.COMPLETED)
-                                .filter(i -> {
-                                        int returnedQty = i.getReturnedQuantity() != null ? i.getReturnedQuantity() : 0;
-                                        return ((i.getQuantity() != null ? i.getQuantity() : 0) - returnedQty) > 0;
-                                })
-                                .toList();
+                Map<Long, Integer> billedQtyMap = getBilledQtyMap(sessionId);
+                Map<Long, Integer> remainingByItemId = new LinkedHashMap<>();
+                Map<Long, OrderItem> orderItemById = new LinkedHashMap<>();
+                for (OrderItem oi : allItems) {
+                        if (oi.getStatus() == OrderItemStatus.COMPLETED) {
+                                int returnedQty = oi.getReturnedQuantity() != null ? oi.getReturnedQuantity() : 0;
+                                int effectiveQty = (oi.getQuantity() != null ? oi.getQuantity() : 0) - returnedQty;
+                                int remaining = effectiveQty - billedQtyMap.getOrDefault(oi.getId(), 0);
+                                if (remaining > 0) {
+                                        remainingByItemId.put(oi.getId(), remaining);
+                                        orderItemById.put(oi.getId(), oi);
+                                }
+                        }
+                }
 
-                if (effectiveOrderItems.isEmpty()) {
+                if (remainingByItemId.isEmpty()) {
                         throw new BusinessRuleException("No billable items found in this session", "EMPTY_BILL");
                 }
 
-                // Calculate totals
+                Map<Long, Integer> qtyToBillByItemId = new LinkedHashMap<>();
+                if (request.getItems() == null || request.getItems().isEmpty()) {
+                        qtyToBillByItemId.putAll(remainingByItemId);
+                } else {
+                        for (CheckoutBillRequest.SplitBillItemDto splitItem : request.getItems()) {
+                                if (qtyToBillByItemId.containsKey(splitItem.getOrderItemId())) {
+                                        throw new BusinessRuleException(
+                                                        "Duplicate orderItemId in split bill: "
+                                                                        + splitItem.getOrderItemId(),
+                                                        "DUPLICATE_SPLIT_ITEM");
+                                }
+                                Integer available = remainingByItemId.get(splitItem.getOrderItemId());
+                                if (available == null || splitItem.getQuantity() > available) {
+                                        throw new BusinessRuleException(
+                                                        "Số lượng tách không hợp lệ cho món #"
+                                                                        + splitItem.getOrderItemId(),
+                                                        "INVALID_SPLIT_QUANTITY");
+                                }
+                                qtyToBillByItemId.put(splitItem.getOrderItemId(), splitItem.getQuantity());
+                        }
+                }
+
+                // Calculate totals for items in this bill
                 BigDecimal subtotal = BigDecimal.ZERO;
-                for (OrderItem oi : effectiveOrderItems) {
-                        int effectiveQty = oi.getQuantity()
-                                        - (oi.getReturnedQuantity() != null ? oi.getReturnedQuantity() : 0);
-                        BigDecimal itemSubtotal = oi.getUnitPrice().multiply(BigDecimal.valueOf(effectiveQty));
+                for (Map.Entry<Long, Integer> entry : qtyToBillByItemId.entrySet()) {
+                        OrderItem oi = orderItemById.get(entry.getKey());
+                        BigDecimal itemSubtotal = oi.getUnitPrice().multiply(BigDecimal.valueOf(entry.getValue()));
                         subtotal = subtotal.add(itemSubtotal);
                 }
 
@@ -242,22 +277,13 @@ public class BillServiceImpl implements BillService {
                 BigDecimal totalTax = BigDecimal.ZERO;
 
                 if (!menuPriceIncludesVat) {
-                        Map<BigDecimal, BigDecimal> taxGroup = effectiveOrderItems.stream()
-                                        .collect(Collectors.groupingBy(
-                                                        oi -> oi.getTaxRate() != null ? oi.getTaxRate()
-                                                                        : BigDecimal.ZERO,
-                                                        Collectors.reducing(
-                                                                        BigDecimal.ZERO,
-                                                                        oi -> {
-                                                                                int effectiveQty = oi.getQuantity()
-                                                                                                - (oi.getReturnedQuantity() != null
-                                                                                                                ? oi.getReturnedQuantity()
-                                                                                                                : 0);
-                                                                                return oi.getUnitPrice().multiply(
-                                                                                                BigDecimal.valueOf(
-                                                                                                                effectiveQty));
-                                                                        },
-                                                                        BigDecimal::add)));
+                        Map<BigDecimal, BigDecimal> taxGroup = new HashMap<>();
+                        for (Map.Entry<Long, Integer> entry : qtyToBillByItemId.entrySet()) {
+                                OrderItem oi = orderItemById.get(entry.getKey());
+                                BigDecimal rate = oi.getTaxRate() != null ? oi.getTaxRate() : BigDecimal.ZERO;
+                                BigDecimal lineAmt = oi.getUnitPrice().multiply(BigDecimal.valueOf(entry.getValue()));
+                                taxGroup.merge(rate, lineAmt, BigDecimal::add);
+                        }
 
                         for (Map.Entry<BigDecimal, BigDecimal> entry : taxGroup.entrySet()) {
                                 BigDecimal rate = entry.getKey();
@@ -346,10 +372,11 @@ public class BillServiceImpl implements BillService {
                 String billCode = String.format("BILL-%s-%04d", dateStr, nextSeq);
 
                 // Build Bill
+                String combinedTableCode = resolveCombinedTableCode(session);
                 Bill bill = Bill.builder()
                                 .billCode(billCode)
                                 .serviceSession(session)
-                                .tableCode(session.getTable().getTableCode())
+                                .tableCode(combinedTableCode)
                                 .amountBeforeDiscount(amountBeforeDiscount)
                                 .promotion(appliedPromo)
                                 .discountAmount(discountAmount)
@@ -359,14 +386,13 @@ public class BillServiceImpl implements BillService {
 
                 // Build BillItems
                 Set<BillItem> billItems = new LinkedHashSet<>();
-                for (OrderItem oi : effectiveOrderItems) {
-                        int effectiveQty = oi.getQuantity()
-                                        - (oi.getReturnedQuantity() != null ? oi.getReturnedQuantity() : 0);
+                for (Map.Entry<Long, Integer> entry : qtyToBillByItemId.entrySet()) {
+                        OrderItem oi = orderItemById.get(entry.getKey());
                         billItems.add(BillItem.builder()
                                         .bill(bill)
                                         .orderItem(oi)
                                         .itemName(oi.getMenuItem().getName())
-                                        .quantity(effectiveQty)
+                                        .quantity(entry.getValue())
                                         .unitPrice(oi.getUnitPrice())
                                         .taxRate(oi.getTaxRate() != null ? oi.getTaxRate() : BigDecimal.ZERO)
                                         .isVatInclusive(Boolean.TRUE.equals(oi.getIsVatInclusive()))
@@ -387,46 +413,80 @@ public class BillServiceImpl implements BillService {
 
                 Bill savedBill = billRepository.save(bill);
 
-                // Close service session
-                session.setStatus(ServiceSessionStatus.CLOSED);
-                session.setClosedAt(LocalDateTime.now());
-                session.setClosedBy(createdByUser);
-                sessionRepository.save(session);
-
-                // Complete orders of session if not completed
-                List<Order> orders = orderRepository.findByServiceSessionId(sessionId);
-                for (Order order : orders) {
-                        if (order.getStatus() != OrderStatus.CANCELLED && order.getStatus() != OrderStatus.COMPLETED) {
-                                order.setStatus(OrderStatus.COMPLETED);
-                                orderRepository.save(order);
+                // Check whether all billable items in the session have now been billed
+                boolean allItemsBilled = true;
+                for (Map.Entry<Long, Integer> entry : remainingByItemId.entrySet()) {
+                        int billedNow = qtyToBillByItemId.getOrDefault(entry.getKey(), 0);
+                        if (entry.getValue() - billedNow > 0) {
+                                allItemsBilled = false;
+                                break;
                         }
                 }
 
-                log.info("Bill created successfully: id={}, code={}, totalAmount={}, session={}",
-                                savedBill.getId(), savedBill.getBillCode(), savedBill.getTotalAmount(), sessionId);
+                if (allItemsBilled) {
+                        session.setStatus(ServiceSessionStatus.CLOSED);
+                        session.setClosedAt(LocalDateTime.now());
+                        session.setClosedBy(createdByUser);
+                        sessionRepository.save(session);
+
+                        List<Order> orders = orderRepository.findByServiceSessionId(sessionId);
+                        for (Order order : orders) {
+                                if (order.getStatus() != OrderStatus.CANCELLED
+                                                && order.getStatus() != OrderStatus.COMPLETED) {
+                                        order.setStatus(OrderStatus.COMPLETED);
+                                        orderRepository.save(order);
+                                }
+                        }
+
+                        // Release all merged secondary tables back to EMPTY
+                        List<RestaurantTable> mergedTables = tableRepository
+                                        .findByMergedIntoSessionIdForUpdateOrderByIdAsc(session.getId());
+                        if (!mergedTables.isEmpty()) {
+                                for (RestaurantTable mergedTable : mergedTables) {
+                                        mergedTable.setMergedIntoSession(null);
+                                }
+                                tableRepository.saveAll(mergedTables);
+                        }
+
+                        stompEventPublisher.publishAfterCommit(
+                                        StompDestinations.tables(),
+                                        SessionStatusChangedEvent.builder()
+                                                        .sessionId(session.getId())
+                                                        .tableId(session.getTable().getId())
+                                                        .tableName(session.getTable().getTableCode())
+                                                        .status(ServiceSessionStatus.CLOSED)
+                                                        .occurredAt(session.getClosedAt())
+                                                        .build());
+
+                        for (RestaurantTable mergedTable : mergedTables) {
+                                stompEventPublisher.publishAfterCommit(
+                                                StompDestinations.tables(),
+                                                SessionStatusChangedEvent.builder()
+                                                                .sessionId(session.getId())
+                                                                .tableId(mergedTable.getId())
+                                                                .tableName(mergedTable.getTableCode())
+                                                                .status(ServiceSessionStatus.CLOSED)
+                                                                .occurredAt(session.getClosedAt())
+                                                                .build());
+                        }
+
+                        stompEventPublisher.publishAfterCommit(
+                                        StompDestinations.sessionOrders(session.getId()),
+                                        SessionStatusChangedEvent.builder()
+                                                        .sessionId(session.getId())
+                                                        .tableId(session.getTable().getId())
+                                                        .tableName(session.getTable().getTableCode())
+                                                        .status(ServiceSessionStatus.CLOSED)
+                                                        .occurredAt(session.getClosedAt())
+                                                        .build());
+                }
+
+                log.info("Bill created successfully: id={}, code={}, totalAmount={}, session={}, sessionClosed={}",
+                                savedBill.getId(), savedBill.getBillCode(), savedBill.getTotalAmount(),
+                                sessionId, allItemsBilled);
 
                 BillResponse response = mapToBillResponse(savedBill);
-
-                // Realtime notifications via WebSocket STOMP
-                stompEventPublisher.publishAfterCommit(
-                                StompDestinations.tables(),
-                                SessionStatusChangedEvent.builder()
-                                                .sessionId(session.getId())
-                                                .tableId(session.getTable().getId())
-                                                .tableName(session.getTable().getTableCode())
-                                                .status(ServiceSessionStatus.CLOSED)
-                                                .occurredAt(session.getClosedAt())
-                                                .build());
-
-                stompEventPublisher.publishAfterCommit(
-                                StompDestinations.sessionOrders(session.getId()),
-                                SessionStatusChangedEvent.builder()
-                                                .sessionId(session.getId())
-                                                .tableId(session.getTable().getId())
-                                                .tableName(session.getTable().getTableCode())
-                                                .status(ServiceSessionStatus.CLOSED)
-                                                .occurredAt(session.getClosedAt())
-                                                .build());
+                response.setSessionClosed(allItemsBilled);
 
                 stompEventPublisher.publishAfterCommit(
                                 StompDestinations.bills(),
@@ -446,11 +506,41 @@ public class BillServiceImpl implements BillService {
         @Override
         @Transactional(readOnly = true)
         public BillResponse getBillBySessionId(Long sessionId) {
-                Bill bill = billRepository.findByServiceSessionId(sessionId)
-                                .orElseThrow(() -> new ResourceNotFoundException(
-                                                "BILL_NOT_FOUND",
-                                                "Bill not found for session id: " + sessionId));
-                return mapToBillResponse(bill);
+                List<Bill> bills = billRepository.findAllByServiceSessionIdOrderByIdAsc(sessionId);
+                if (bills.isEmpty()) {
+                        throw new ResourceNotFoundException(
+                                        "BILL_NOT_FOUND",
+                                        "Bill not found for session id: " + sessionId);
+                }
+                return mapToBillResponse(bills.get(bills.size() - 1));
+        }
+
+        private Map<Long, Integer> getBilledQtyMap(Long sessionId) {
+                List<Object[]> rows = billItemRepository.sumBilledQuantitiesBySessionId(sessionId);
+                Map<Long, Integer> map = new HashMap<>(rows.size());
+                for (Object[] row : rows) {
+                        Long orderItemId = ((Number) row[0]).longValue();
+                        int sumQty = ((Number) row[1]).intValue();
+                        map.put(orderItemId, sumQty);
+                }
+                return map;
+        }
+
+        private String resolveCombinedTableCode(ServiceSession session) {
+                String primary = session.getTable() != null ? session.getTable().getTableCode() : "";
+                List<RestaurantTable> secondaries = tableRepository
+                                .findByMergedIntoSessionIdOrderByTableCodeAsc(session.getId());
+                if (secondaries.isEmpty()) {
+                        return primary;
+                }
+                List<String> codes = new ArrayList<>(1 + secondaries.size());
+                if (!primary.isEmpty()) {
+                        codes.add(primary);
+                }
+                for (RestaurantTable sec : secondaries) {
+                        codes.add(sec.getTableCode());
+                }
+                return String.join(", ", codes);
         }
 
         @Override
