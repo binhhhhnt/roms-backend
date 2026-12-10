@@ -44,6 +44,9 @@ class EntityMappingTest {
     @Autowired
     private StockMovementRepository stockMovementRepository;
 
+    @Autowired
+    private KitchenStationRepository kitchenStationRepository;
+
     @Test
     @DisplayName("Should query seeded RestaurantTable by tableCode")
     void shouldFindSeededTable() {
@@ -145,9 +148,12 @@ class EntityMappingTest {
                 .status(OrderStatus.PENDING)
                 .build());
 
+        KitchenStation defaultStation = kitchenStationRepository.findByIsDefaultTrue().orElseThrow();
+
         OrderItem orderItem = orderItemRepository.saveAndFlush(OrderItem.builder()
                 .order(order)
                 .menuItem(menuItem)
+                .station(defaultStation)
                 .quantity(2)
                 .unitPrice(menuItem.getPrice())
                 .status(OrderItemStatus.PENDING)

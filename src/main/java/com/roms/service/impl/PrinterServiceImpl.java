@@ -7,6 +7,7 @@ import com.roms.dto.response.BillPreviewResponse;
 import com.roms.dto.response.BillResponse;
 import com.roms.dto.response.RestaurantSettingResponse;
 import com.roms.dto.response.TaxBreakdownDto;
+import com.roms.entity.KitchenStation;
 import com.roms.entity.Order;
 import com.roms.entity.OrderItem;
 import com.roms.repository.OrderItemRepository;
@@ -37,7 +38,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -77,7 +80,7 @@ public class PrinterServiceImpl implements PrinterService {
 
     private void publishKitchenTicketToAgent(Long orderId, List<Long> itemIds, PrintJobEvent.JobType jobType) {
         RestaurantSettingResponse settings = settingService.getSettings();
-        String printerName = settings.getReadyTicketPrinterName();
+        String defaultPrinterName = settings.getReadyTicketPrinterName();
         String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
         Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
         if (order == null) {
@@ -92,23 +95,48 @@ public class PrinterServiceImpl implements PrinterService {
         String tableCode = order.getServiceSession() != null && order.getServiceSession().getTable() != null
                 ? order.getServiceSession().getTable().getTableCode()
                 : "N/A";
-        PrintJobEvent event = PrintJobEvent.builder()
-                .jobId(UUID.randomUUID().toString())
-                .type(jobType)
-                .printerName(printerName)
-                .paperSize(paperSize)
-                .tableCode(tableCode)
-                .orderId(order.getId())
-                .orderCreatedAt(order.getCreatedAt() != null ? order.getCreatedAt().format(DATE_TIME_FORMATTER) : null)
-                .items(items.stream()
-                        .map(i -> PrintJobEvent.PrintJobItemDto.builder()
-                                .itemName(i.getMenuItem() != null ? i.getMenuItem().getName() : "Món #" + i.getId())
-                                .quantity(i.getQuantity())
-                                .note(i.getNote())
-                                .build())
-                        .toList())
-                .build();
-        stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_PRINT_JOBS, event);
+
+        Map<Long, List<OrderItem>> groupedByStation = groupItemsByStation(items);
+        for (List<OrderItem> stationItems : groupedByStation.values()) {
+            KitchenStation station = stationItems.get(0).getStation();
+            String targetPrinter = resolveStationPrinter(station, defaultPrinterName);
+            String stationName = station != null ? station.getName() : null;
+
+            PrintJobEvent event = PrintJobEvent.builder()
+                    .jobId(UUID.randomUUID().toString())
+                    .type(jobType)
+                    .printerName(targetPrinter)
+                    .paperSize(paperSize)
+                    .stationName(stationName)
+                    .tableCode(tableCode)
+                    .orderId(order.getId())
+                    .orderCreatedAt(order.getCreatedAt() != null ? order.getCreatedAt().format(DATE_TIME_FORMATTER) : null)
+                    .items(stationItems.stream()
+                            .map(i -> PrintJobEvent.PrintJobItemDto.builder()
+                                    .itemName(i.getMenuItem() != null ? i.getMenuItem().getName() : "Món #" + i.getId())
+                                    .quantity(i.getQuantity())
+                                    .note(i.getNote())
+                                    .build())
+                            .toList())
+                    .build();
+            stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_PRINT_JOBS, event);
+        }
+    }
+
+    private Map<Long, List<OrderItem>> groupItemsByStation(List<OrderItem> items) {
+        Map<Long, List<OrderItem>> grouped = new LinkedHashMap<>();
+        for (OrderItem item : items) {
+            Long key = item.getStation() != null ? item.getStation().getId() : -1L;
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(item);
+        }
+        return grouped;
+    }
+
+    private String resolveStationPrinter(KitchenStation station, String fallbackPrinter) {
+        if (station != null && station.getPrinterName() != null && !station.getPrinterName().isBlank()) {
+            return station.getPrinterName();
+        }
+        return fallbackPrinter;
     }
 
     private boolean isPrintAgentOnline() {
@@ -317,15 +345,9 @@ public class PrinterServiceImpl implements PrinterService {
                     return;
                 }
 
-                String printerName = settings.getReadyTicketPrinterName();
+                String defaultPrinterName = settings.getReadyTicketPrinterName();
                 String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize()
                         : "K80";
-
-                if (printerName == null || printerName.isBlank()) {
-                    log.info("Kitchen ready ticket printer is not configured. Skipping ticket for order id: {}",
-                            orderId);
-                    return;
-                }
 
                 Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
                 if (order == null) {
@@ -348,8 +370,21 @@ public class PrinterServiceImpl implements PrinterService {
                         ? order.getServiceSession().getTable().getTableCode()
                         : "N/A";
 
-                executePrintJob(printerName, paperSize, "Phiếu ra món bàn " + tableCode,
-                        new KitchenReadyTicketPrintable(tableCode, order.getId(), order.getCreatedAt(), items, paperSize));
+                Map<Long, List<OrderItem>> groupedByStation = groupItemsByStation(items);
+                for (List<OrderItem> stationItems : groupedByStation.values()) {
+                    KitchenStation station = stationItems.get(0).getStation();
+                    String targetPrinter = resolveStationPrinter(station, defaultPrinterName);
+                    if (targetPrinter == null || targetPrinter.isBlank()) {
+                        log.info("Kitchen ready ticket printer is not configured for station '{}'. Skipping order id: {}",
+                                station != null ? station.getName() : "default", orderId);
+                        continue;
+                    }
+                    String jobTitle = (station != null && !Boolean.TRUE.equals(station.getIsDefault()))
+                            ? "Phiếu ra món [" + station.getName() + "] bàn " + tableCode
+                            : "Phiếu ra món bàn " + tableCode;
+                    executePrintJob(targetPrinter, paperSize, jobTitle,
+                            new KitchenReadyTicketPrintable(tableCode, order.getId(), order.getCreatedAt(), stationItems, paperSize));
+                }
             } catch (Exception e) {
                 log.error("Error occurred while printing kitchen ready ticket for order {}: {}", orderId,
                         e.getMessage(), e);

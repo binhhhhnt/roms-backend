@@ -159,10 +159,10 @@ class MenuItemReadServiceTest {
     @Test void everyRolePassesOnlyItsVisibleStatusesToDatabaseBeforePaging() {
         for (UserRole role : UserRole.values()) {
             authenticate(role);
-            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF);
+            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
             Set<MenuItemStatus> expected = switch (role) {
                 case OWNER, INVENTORY_STAFF -> EnumSet.allOf(MenuItemStatus.class);
-                case SERVICE_STAFF, KITCHEN_STAFF, TABLE_ACCOUNT -> EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
+                case SERVICE_STAFF, CASHIER_STAFF, KITCHEN_STAFF, TABLE_ACCOUNT -> EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
             };
             when(menus.findCatalog(3L, expected, null, role == UserRole.TABLE_ACCOUNT, requireBom, page))
                     .thenReturn(new PageImpl<>(List.of(), page, 0));
@@ -177,7 +177,7 @@ class MenuItemReadServiceTest {
         var requestedPage = PageRequest.of(2, 5, Sort.by("name").and(Sort.by("id")));
         for (UserRole role : UserRole.values()) {
             authenticate(role);
-            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF);
+            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
             for (MenuItemStatus status : MenuItemStatus.values()) {
                 boolean permitted = role == UserRole.OWNER || role == UserRole.INVENTORY_STAFF
                         || (status == MenuItemStatus.AVAILABLE)

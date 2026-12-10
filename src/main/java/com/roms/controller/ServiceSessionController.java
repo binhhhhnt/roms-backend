@@ -3,6 +3,7 @@ package com.roms.controller;
 import com.roms.common.ApiResponse;
 import com.roms.common.PageResponse;
 import com.roms.dto.request.ReturnOrderItemsRequest;
+import com.roms.dto.request.MergeTablesRequest;
 import com.roms.dto.request.TransferTableRequest;
 import com.roms.dto.response.DirectSaleItemDto;
 import com.roms.dto.response.ServiceSessionResponse;
@@ -52,7 +53,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa thông tin phiên vừa mở với HTTP status 201 Created
      */
     @PostMapping("/tables/{tableId}/open")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'TABLE_ACCOUNT')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'TABLE_ACCOUNT')")
     public ResponseEntity<ApiResponse<ServiceSessionResponse>> openSession(@PathVariable Long tableId) {
         ServiceSessionResponse session = sessionService.openSession(tableId);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -68,7 +69,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa thông tin phiên sau khi đóng
      */
     @PostMapping("/{sessionId}/close")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'TABLE_ACCOUNT')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'TABLE_ACCOUNT')")
     public ResponseEntity<ApiResponse<ServiceSessionResponse>> closeSession(@PathVariable Long sessionId) {
         ServiceSessionResponse session = sessionService.closeSession(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Service session closed successfully", session));
@@ -82,7 +83,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa thông tin chi tiết phiên
      */
     @GetMapping("/{sessionId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'TABLE_ACCOUNT')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'TABLE_ACCOUNT')")
     public ResponseEntity<ApiResponse<ServiceSessionResponse>> getSessionById(@PathVariable Long sessionId) {
         ServiceSessionResponse session = sessionService.getSessionById(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Service session retrieved successfully", session));
@@ -100,7 +101,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa PageResponse danh sách phiên
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<PageResponse<ServiceSessionResponse>>> getSessions(
             @RequestParam(required = false) Long tableId,
             @RequestParam(required = false) ServiceSessionStatus status,
@@ -134,12 +135,24 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa thông tin phiên sau khi đổi bàn
      */
     @PostMapping("/{sessionId}/transfer")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<ServiceSessionResponse>> transferTable(
             @PathVariable Long sessionId,
             @Valid @RequestBody TransferTableRequest request) {
         ServiceSessionResponse session = sessionService.transferTable(sessionId, request);
         return ResponseEntity.ok(ApiResponse.success("Table transferred successfully", session));
+    }
+
+    /**
+     * Gộp nhiều bàn (trống hoặc đang có khách) vào phiên phục vụ hiện tại.
+     */
+    @PostMapping("/{sessionId}/merge")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    public ResponseEntity<ApiResponse<ServiceSessionResponse>> mergeTables(
+            @PathVariable Long sessionId,
+            @Valid @RequestBody MergeTablesRequest request) {
+        ServiceSessionResponse session = sessionService.mergeTables(sessionId, request);
+        return ResponseEntity.ok(ApiResponse.success("Tables merged successfully", session));
     }
 
     /**
@@ -152,7 +165,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa danh sách lịch sử chuyển bàn phân trang
      */
     @GetMapping("/{sessionId}/transfers")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<PageResponse<TableTransferHistoryResponse>>> getTransferHistory(
             @PathVariable Long sessionId,
             @RequestParam(defaultValue = "0") int page,
@@ -169,7 +182,7 @@ public class ServiceSessionController {
      * Lấy danh sách các món bán trực tiếp (bia, rượu, nước ngọt đóng chai...) của phiên phục vụ để kiểm đồ.
      */
     @GetMapping("/{sessionId}/direct-sale-items")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<List<DirectSaleItemDto>>> getDirectSaleItems(@PathVariable Long sessionId) {
         List<DirectSaleItemDto> items = orderService.getSessionDirectSaleItems(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Direct sale items retrieved successfully", items));
@@ -179,7 +192,7 @@ public class ServiceSessionController {
      * Kiểm đồ trả hàng: hoàn kho các sản phẩm bán trực tiếp nguyên vẹn khách không dùng hết.
      */
     @PostMapping("/{sessionId}/return-items")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<List<DirectSaleItemDto>>> returnItems(
             @PathVariable Long sessionId,
             @Valid @RequestBody ReturnOrderItemsRequest request) {

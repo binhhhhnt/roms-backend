@@ -32,4 +32,5 @@ public class BillResponse {
     private LocalDateTime createdAt;
     private LocalDateTime openedAt;
     private LocalDateTime closedAt;
+    private Boolean sessionClosed;
 }

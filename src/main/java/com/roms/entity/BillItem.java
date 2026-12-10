@@ -22,8 +22,8 @@ public class BillItem {
     @JoinColumn(name = "bill_id", nullable = false)
     private Bill bill;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_item_id", nullable = false, unique = true)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "order_item_id", nullable = false)
     private OrderItem orderItem;
 
     @Column(name = "item_name", nullable = false)

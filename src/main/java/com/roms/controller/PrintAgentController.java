@@ -35,7 +35,7 @@ public class PrintAgentController {
     }
 
     @GetMapping("/status")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'KITCHEN_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'KITCHEN_STAFF')")
     public ResponseEntity<ApiResponse<PrintAgentStatusResponse>> getStatus() {
         boolean online = printAgentRegistryService.isOnline();
         Instant lastSeenAt = printAgentRegistryService.getLastSeenAt();

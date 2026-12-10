@@ -55,6 +55,9 @@ class StompDestinationsTest {
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/tables", null)).isTrue();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/session/10/orders", 5L)).isTrue();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/kitchen/orders", null)).isFalse();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/tables", null)).isTrue();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/staff/qr-orders", null)).isTrue();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/qr/session/10", null)).isTrue();
     }
 
     @Test

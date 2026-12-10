@@ -16,14 +16,53 @@ import java.util.Optional;
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     boolean existsByMenuItemId(Long menuItemId);
 
+    boolean existsByStationIdAndStatusIn(Long stationId, java.util.Collection<OrderItemStatus> statuses);
+
     List<OrderItem> findByOrderId(Long orderId);
     List<OrderItem> findByStatus(OrderItemStatus status);
 
-    @Query("SELECT oi FROM OrderItem oi JOIN FETCH oi.menuItem WHERE oi.order.id = :orderId ORDER BY oi.id ASC")
+    @Query("SELECT oi FROM OrderItem oi JOIN FETCH oi.menuItem LEFT JOIN FETCH oi.station WHERE oi.order.id = :orderId ORDER BY oi.id ASC")
     List<OrderItem> findByOrderIdWithMenuItem(@Param("orderId") Long orderId);
 
-    @Query("SELECT oi FROM OrderItem oi LEFT JOIN FETCH oi.menuItem WHERE oi.id IN :ids ORDER BY oi.id ASC")
+    @Query("SELECT oi FROM OrderItem oi LEFT JOIN FETCH oi.menuItem LEFT JOIN FETCH oi.station WHERE oi.id IN :ids ORDER BY oi.id ASC")
     List<OrderItem> findAllByIdWithMenuItem(@Param("ids") java.util.Collection<Long> ids);
+
+    @Query("SELECT oi FROM OrderItem oi " +
+           "JOIN FETCH oi.menuItem " +
+           "LEFT JOIN FETCH oi.station " +
+           "WHERE oi.order.id IN :orderIds " +
+           "AND oi.status <> com.roms.enums.OrderItemStatus.CANCELLED " +
+           "ORDER BY oi.id ASC")
+    List<OrderItem> findActiveByOrderIdInWithMenuItemAndStation(@Param("orderIds") java.util.Collection<Long> orderIds);
+
+    @Query("SELECT oi FROM OrderItem oi " +
+           "JOIN FETCH oi.menuItem " +
+           "LEFT JOIN FETCH oi.station " +
+           "WHERE oi.order.id IN :orderIds " +
+           "AND oi.station.id IN :stationIds " +
+           "AND oi.status <> com.roms.enums.OrderItemStatus.CANCELLED " +
+           "ORDER BY oi.id ASC")
+    List<OrderItem> findActiveByOrderIdInAndStationIdInWithMenuItemAndStation(
+            @Param("orderIds") java.util.Collection<Long> orderIds,
+            @Param("stationIds") java.util.Collection<Long> stationIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT oi FROM OrderItem oi " +
+           "JOIN FETCH oi.menuItem " +
+           "LEFT JOIN FETCH oi.station " +
+           "WHERE oi.order.id = :orderId " +
+           "ORDER BY oi.id ASC")
+    List<OrderItem> findByOrderIdForUpdateWithMenuItemAndStation(@Param("orderId") Long orderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT oi FROM OrderItem oi " +
+           "JOIN FETCH oi.menuItem " +
+           "LEFT JOIN FETCH oi.station " +
+           "WHERE oi.order.id = :orderId AND oi.station.id IN :stationIds " +
+           "ORDER BY oi.id ASC")
+    List<OrderItem> findByOrderIdAndStationIdInForUpdateWithMenuItemAndStation(
+            @Param("orderId") Long orderId,
+            @Param("stationIds") java.util.Collection<Long> stationIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT oi FROM OrderItem oi WHERE oi.id = :id")

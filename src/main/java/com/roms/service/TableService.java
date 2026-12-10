@@ -2,8 +2,11 @@ package com.roms.service;
 
 import com.roms.common.PageResponse;
 import com.roms.dto.request.CreateTableRequest;
+import com.roms.dto.request.GenerateTableQrRequest;
+import com.roms.dto.request.UpdateTableLayoutRequest;
 import com.roms.dto.request.UpdateTableRequest;
 import com.roms.dto.request.UpdateTableStatusRequest;
+import com.roms.dto.response.GenerateTableQrResponse;
 import com.roms.dto.response.TableResponse;
 import org.springframework.data.domain.Pageable;
 
@@ -67,4 +70,8 @@ public interface TableService {
      * @return List<String> Danh sách tên các khu vực
      */
     List<String> getDistinctAreas();
+
+    GenerateTableQrResponse generateQrTokens(GenerateTableQrRequest request);
+
+    List<TableResponse> updateTableLayout(UpdateTableLayoutRequest request);
 }

@@ -139,4 +139,25 @@ class RestaurantSettingServiceImplTest {
 
         assertThat(result).isFalse();
     }
+
+    @Test
+    void updateSettings_whenDisablingQr_succeeds() {
+        RestaurantSetting existing = RestaurantSetting.builder()
+                .id(1L)
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(true)
+                .build();
+        when(settingRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(existing));
+        when(settingRepository.save(any(RestaurantSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UpdateSettingRequest request = UpdateSettingRequest.builder()
+                .menuPriceIncludesVat(true)
+                .qrOrderingEnabled(false)
+                .build();
+
+        RestaurantSettingResponse response = settingService.updateSettings(request);
+
+        assertThat(response.getQrOrderingEnabled()).isFalse();
+        verify(settingRepository).save(existing);
+    }
 }

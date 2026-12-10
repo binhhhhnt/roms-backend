@@ -50,6 +50,10 @@ public class OrderItem {
     @JoinColumn(name = "menu_item_id", nullable = false)
     private MenuItem menuItem;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "station_id", nullable = false, updatable = false)
+    private KitchenStation station;
+
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 

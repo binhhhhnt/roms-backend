@@ -5,6 +5,7 @@ import com.roms.dto.response.MenuItemResponse;
 import com.roms.dto.response.MenuItemReadResponse;
 import com.roms.dto.response.MenuItemImageResponse;
 import com.roms.common.PageResponse;
+import com.roms.entity.KitchenStation;
 import com.roms.entity.MenuItem;
 import com.roms.enums.MenuItemStatus;
 import com.roms.enums.UserRole;
@@ -16,6 +17,7 @@ import com.roms.mapper.MenuItemMapper;
 import com.roms.mapper.CategoryMapper;
 import com.roms.mapper.MenuItemImageMapper;
 import com.roms.repository.CategoryRepository;
+import com.roms.repository.KitchenStationRepository;
 import com.roms.repository.MenuItemRepository;
 import com.roms.repository.MenuItemImageRepository;
 import com.roms.repository.RecipeItemRepository;
@@ -50,6 +52,9 @@ public class MenuItemServiceImpl implements MenuItemService {
     private final TaxCategoryRepository taxCategories;
     private final RecipeItemRepository recipeItemRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private KitchenStationRepository stationRepository;
+
     @Override
     @Transactional(readOnly = true)
     public PageResponse<MenuItemReadResponse> getMenuItems(Long categoryId, MenuItemStatus status, int quantity,
@@ -81,17 +86,22 @@ public class MenuItemServiceImpl implements MenuItemService {
             statuses = EnumSet.of(status);
         }
         String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
-        boolean requireBom = forOrder || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF);
+        boolean requireBom = forOrder
+                || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
         var page = repository.findCatalog(categoryId, statuses, normalizedSearch,
                 role == UserRole.TABLE_ACCOUNT || forOrder, requireBom, normalizePageable(pageable));
         if (page.isEmpty())
-            return PageResponse.from(page, item -> readResponse(item, List.of(), quantity));
+            return PageResponse.from(page, item -> readResponse(item, List.of(), quantity, null));
+        KitchenStation defaultStation = stationRepository != null
+                ? stationRepository.findByIsDefaultTrue().orElse(null)
+                : null;
         List<Long> ids = page.getContent().stream().map(MenuItem::getId).toList();
         Map<Long, List<MenuItemImageResponse>> groupedImages = images.findCatalogImages(ids).stream()
                 .collect(Collectors.groupingBy(image -> image.getMenuItem().getId(),
                         Collectors.mapping(imageMapper::toResponse, Collectors.toList())));
         return PageResponse.from(page,
-                item -> readResponse(item, groupedImages.getOrDefault(item.getId(), List.of()), quantity));
+                item -> readResponse(item, groupedImages.getOrDefault(item.getId(), List.of()), quantity,
+                        defaultStation));
     }
 
     @Override
@@ -105,17 +115,22 @@ public class MenuItemServiceImpl implements MenuItemService {
                 .filter(value -> visibleStatuses(role).contains(value.getStatus()))
                 .filter(value -> role != UserRole.TABLE_ACCOUNT
                         || Boolean.TRUE.equals(value.getCategory().getIsActive()))
-                .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF)
+                .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF
+                        || role == UserRole.CASHIER_STAFF)
                         || recipeItemRepository.existsByMenuItemId(value.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         List<MenuItemImageResponse> imageResponses = images.findCatalogImages(List.of(id)).stream()
                 .map(imageMapper::toResponse).toList();
-        return readResponse(item, imageResponses, quantity);
+        KitchenStation defaultStation = stationRepository != null
+                ? stationRepository.findByIsDefaultTrue().orElse(null)
+                : null;
+        return readResponse(item, imageResponses, quantity, defaultStation);
     }
 
-    private MenuItemReadResponse readResponse(MenuItem item, List<MenuItemImageResponse> imageResponses, int quantity) {
+    private MenuItemReadResponse readResponse(MenuItem item, List<MenuItemImageResponse> imageResponses,
+            int quantity, KitchenStation defaultStation) {
         return mapper.toReadResponse(item, categoryMapper.toResponse(item.getCategory()), imageResponses,
-                availability.checkSellability(item.getId(), quantity));
+                availability.checkSellability(item.getId(), quantity), defaultStation);
     }
 
     private UserRole currentRole() {
@@ -126,7 +141,7 @@ public class MenuItemServiceImpl implements MenuItemService {
     private Set<MenuItemStatus> visibleStatuses(UserRole role) {
         return switch (role) {
             case OWNER, INVENTORY_STAFF -> EnumSet.allOf(MenuItemStatus.class);
-            case KITCHEN_STAFF, SERVICE_STAFF, TABLE_ACCOUNT ->
+            case KITCHEN_STAFF, SERVICE_STAFF, CASHIER_STAFF, TABLE_ACCOUNT ->
                 EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
         };
     }
@@ -182,6 +197,17 @@ public class MenuItemServiceImpl implements MenuItemService {
                 taxCategories.findByRate(BigDecimal.valueOf(8.00))
                         .ifPresent(item::setTaxCategory);
             }
+        }
+
+        if (request.getStationId() != null) {
+            if (stationRepository == null) {
+                throw new ResourceNotFoundException("STATION_NOT_FOUND", "Active kitchen station not found");
+            }
+            item.setStation(stationRepository.findByIdAndIsActiveTrue(request.getStationId())
+                    .orElseThrow(() -> new ResourceNotFoundException("STATION_NOT_FOUND",
+                            "Active kitchen station not found with id: " + request.getStationId())));
+        } else {
+            item.setStation(null);
         }
 
         mapper.updateEntity(request, item);

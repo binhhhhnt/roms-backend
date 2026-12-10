@@ -19,6 +19,8 @@ public class OrderItemResponse {
     private Long id;
     private Long menuItemId;
     private String menuItemName;
+    private Long stationId;
+    private String stationName;
     private Integer quantity;
     private Integer returnedQuantity;
     private BigDecimal unitPrice;

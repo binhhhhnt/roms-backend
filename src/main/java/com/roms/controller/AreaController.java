@@ -23,7 +23,7 @@ public class AreaController {
     private final AreaService areaService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<List<AreaResponse>>> getAreas(
             @RequestParam(required = false) Boolean isActive) {
         return ResponseEntity.ok(ApiResponse.success("Areas retrieved successfully", areaService.getAreas(isActive)));

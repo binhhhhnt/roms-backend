@@ -44,6 +44,10 @@ public class MenuItem {
     @JoinColumn(name = "tax_category_id")
     private TaxCategory taxCategory;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "station_id")
+    private KitchenStation station;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 

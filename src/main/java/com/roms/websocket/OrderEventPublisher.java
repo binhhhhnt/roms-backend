@@ -61,6 +61,7 @@ public class OrderEventPublisher {
                     .occurredAt(LocalDateTime.now())
                     .build();
             stompEventPublisher.publishAfterCommit(StompDestinations.sessionOrders(sessionId), sessionEvent);
+            stompEventPublisher.publishAfterCommit(StompDestinations.qrSession(sessionId), sessionEvent);
         }
     }
 
@@ -90,6 +91,7 @@ public class OrderEventPublisher {
         stompEventPublisher.publishAfterCommit(StompDestinations.kitchenOrders(), event);
         if (sessionId != null) {
             stompEventPublisher.publishAfterCommit(StompDestinations.sessionOrders(sessionId), event);
+            stompEventPublisher.publishAfterCommit(StompDestinations.qrSession(sessionId), event);
         }
     }
 
@@ -107,12 +109,15 @@ public class OrderEventPublisher {
         Long sessionId = (parentOrder != null && parentOrder.getServiceSession() != null)
                 ? parentOrder.getServiceSession().getId() : null;
 
+        Long stationId = item.getStation() != null ? item.getStation().getId() : null;
+
         OrderItemStatusChangedEvent event = OrderItemStatusChangedEvent.builder()
                 .orderItemId(item.getId())
                 .orderId(parentOrder != null ? parentOrder.getId() : null)
                 .sessionId(sessionId)
                 .menuItemId(item.getMenuItem() != null ? item.getMenuItem().getId() : null)
                 .itemName(item.getMenuItem() != null ? item.getMenuItem().getName() : null)
+                .stationId(stationId)
                 .oldStatus(oldStatus)
                 .newStatus(newStatus)
                 .occurredAt(LocalDateTime.now())
@@ -121,6 +126,7 @@ public class OrderEventPublisher {
         stompEventPublisher.publishAfterCommit(StompDestinations.kitchenOrders(), event);
         if (sessionId != null) {
             stompEventPublisher.publishAfterCommit(StompDestinations.sessionOrders(sessionId), event);
+            stompEventPublisher.publishAfterCommit(StompDestinations.qrSession(sessionId), event);
         }
 
         if (newStatus == OrderItemStatus.COMPLETED || newStatus == OrderItemStatus.CANCELLED) {
@@ -148,6 +154,9 @@ public class OrderEventPublisher {
         String tableCode = (parentOrder != null && parentOrder.getServiceSession() != null && parentOrder.getServiceSession().getTable() != null)
                 ? parentOrder.getServiceSession().getTable().getTableCode() : null;
 
+        Long stationId = item.getStation() != null ? item.getStation().getId() : null;
+        String stationName = item.getStation() != null ? item.getStation().getName() : null;
+
         ReadyDishesEvent readyEvent = ReadyDishesEvent.builder()
                 .orderId(parentOrder != null ? parentOrder.getId() : null)
                 .sessionId(sessionId)
@@ -155,6 +164,8 @@ public class OrderEventPublisher {
                 .tableCode(tableCode)
                 .orderItemId(item.getId())
                 .menuItemName(item.getMenuItem() != null ? item.getMenuItem().getName() : null)
+                .stationId(stationId)
+                .stationName(stationName)
                 .quantity(item.getQuantity())
                 .note(item.getNote())
                 .status(OrderItemStatus.READY.name())
