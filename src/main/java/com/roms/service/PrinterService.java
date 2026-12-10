@@ -15,6 +15,10 @@ public interface PrinterService {
      */
     void printBill(Long billId);
 
+    default void printBill(Long billId, String printerName, String paperSize) {
+        printBill(billId);
+    }
+
     /**
      * Prints a proforma receipt (phiếu tạm tính) for an active dining session.
      */
@@ -32,6 +36,14 @@ public interface PrinterService {
      */
     void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds);
 
+    default void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds, String printerName, String paperSize) {
+        printKitchenReadyTicket(orderId, readyOrderItemIds);
+    }
+
     void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds);
+
+    default void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds, String printerName, String paperSize) {
+        printKitchenOrderTicket(orderId, orderItemIds);
+    }
 }
 

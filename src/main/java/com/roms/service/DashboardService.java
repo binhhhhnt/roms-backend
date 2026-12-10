@@ -1,6 +1,7 @@
 package com.roms.service;
 
 import com.roms.dto.response.BestSellingDishResponse;
+import com.roms.dto.response.CancelReturnAuditPageResponse;
 import com.roms.dto.response.DailyRevenueExpenseResponse;
 import com.roms.dto.response.DashboardOverviewResponse;
 
@@ -16,4 +17,7 @@ public interface DashboardService {
     List<DailyRevenueExpenseResponse> getDailyTrends(LocalDate startDate, LocalDate endDate);
 
     byte[] exportDailyReportExcel(LocalDate startDate, LocalDate endDate);
+
+    CancelReturnAuditPageResponse getCancelReturnAudit(
+            LocalDate startDate, LocalDate endDate, String type, String keyword, int page, int size);
 }

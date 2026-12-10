@@ -4,6 +4,7 @@ import com.roms.dto.response.StockMovementResponse;
 import com.roms.entity.Ingredient;
 import com.roms.entity.InventoryCheckItem;
 import com.roms.entity.OrderItem;
+import com.roms.entity.ProductionBatch;
 import com.roms.entity.PurchaseItem;
 import com.roms.entity.StockMovement;
 import com.roms.enums.StockMovementType;
@@ -67,6 +68,36 @@ public class StockMovementServiceImpl implements StockMovementService {
                 .quantityChange(quantityChange)
                 .balanceAfter(ingredient.getCurrentStock())
                 .orderItem(orderItem)
+                .note(note)
+                .build();
+        return stockMovementRepository.save(movement);
+    }
+
+    @Override
+    @Transactional
+    public StockMovement recordProductionConsumption(Ingredient ingredient, BigDecimal quantityChange,
+                                                     ProductionBatch productionBatch, String note) {
+        StockMovement movement = StockMovement.builder()
+                .ingredient(ingredient)
+                .movementType(StockMovementType.PRODUCTION_CONSUMPTION)
+                .quantityChange(quantityChange)
+                .balanceAfter(ingredient.getCurrentStock())
+                .productionBatch(productionBatch)
+                .note(note)
+                .build();
+        return stockMovementRepository.save(movement);
+    }
+
+    @Override
+    @Transactional
+    public StockMovement recordProductionOutput(Ingredient ingredient, BigDecimal quantityChange,
+                                                ProductionBatch productionBatch, String note) {
+        StockMovement movement = StockMovement.builder()
+                .ingredient(ingredient)
+                .movementType(StockMovementType.PRODUCTION_OUTPUT)
+                .quantityChange(quantityChange)
+                .balanceAfter(ingredient.getCurrentStock())
+                .productionBatch(productionBatch)
                 .note(note)
                 .build();
         return stockMovementRepository.save(movement);

@@ -78,10 +78,14 @@ public class PrinterServiceImpl implements PrinterService {
         this.stompEventPublisher = stompEventPublisher;
     }
 
-    private void publishKitchenTicketToAgent(Long orderId, List<Long> itemIds, PrintJobEvent.JobType jobType) {
-        RestaurantSettingResponse settings = settingService.getSettings();
-        String defaultPrinterName = settings.getReadyTicketPrinterName();
-        String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
+    private void publishKitchenTicketToAgent(
+            Long orderId,
+            List<Long> itemIds,
+            PrintJobEvent.JobType jobType,
+            String fallbackPrinterName,
+            String requestedPaperSize) {
+        String defaultPrinterName = normalizePrinterName(fallbackPrinterName);
+        String paperSize = normalizePaperSize(requestedPaperSize);
         Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
         if (order == null) {
             return;
@@ -132,6 +136,14 @@ public class PrinterServiceImpl implements PrinterService {
         return grouped;
     }
 
+    private String normalizePrinterName(String printerName) {
+        return (printerName == null || printerName.isBlank()) ? null : printerName.trim();
+    }
+
+    private String normalizePaperSize(String paperSize) {
+        return (paperSize == null || paperSize.isBlank()) ? "K80" : paperSize.trim().toUpperCase();
+    }
+
     private String resolveStationPrinter(KitchenStation station, String fallbackPrinter) {
         if (station != null && station.getPrinterName() != null && !station.getPrinterName().isBlank()) {
             return station.getPrinterName();
@@ -169,10 +181,15 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printBill(Long billId) {
+        printBill(billId, null, null);
+    }
+
+    @Override
+    public void printBill(Long billId, String requestedPrinterName, String requestedPaperSize) {
+        String printerName = normalizePrinterName(requestedPrinterName);
+        String paperSize = normalizePaperSize(requestedPaperSize);
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
-            String printerName = settings.getBillPrinterName();
-            String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
             BillResponse bill = billService.getBillById(billId);
             PrintJobEvent event = PrintJobEvent.builder()
                     .jobId(UUID.randomUUID().toString())
@@ -225,8 +242,6 @@ public class PrinterServiceImpl implements PrinterService {
         printExecutor.submit(() -> {
             try {
                 RestaurantSettingResponse settings = settingService.getSettings();
-                String printerName = settings.getBillPrinterName();
-                String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
 
                 if (printerName == null || printerName.isBlank()) {
                     log.info("Bill printer is not configured. Skipping physical print for bill id: {}", billId);
@@ -249,10 +264,10 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printProforma(Long sessionId, ProformaPrintRequest request) {
+        String printerName = normalizePrinterName(request != null ? request.getPrinterName() : null);
+        String paperSize = normalizePaperSize(request != null ? request.getPaperSize() : null);
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
-            String printerName = settings.getBillPrinterName();
-            String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
             BillPreviewResponse preview = billService.getBillPreview(sessionId);
             BigDecimal discount = request != null && request.getDiscountAmount() != null
                     ? request.getDiscountAmount()
@@ -300,8 +315,6 @@ public class PrinterServiceImpl implements PrinterService {
         printExecutor.submit(() -> {
             try {
                 RestaurantSettingResponse settings = settingService.getSettings();
-                String printerName = settings.getBillPrinterName();
-                String paperSize = settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
 
                 if (printerName == null || printerName.isBlank()) {
                     log.info("Bill printer is not configured. Skipping physical print for proforma session id: {}",
@@ -320,19 +333,31 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds) {
+        printKitchenOrderTicket(orderId, orderItemIds, null, null);
+    }
+
+    @Override
+    public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds, String requestedPrinterName, String requestedPaperSize) {
         if (isPrintAgentOnline()) {
-            publishKitchenTicketToAgent(orderId, orderItemIds, PrintJobEvent.JobType.KITCHEN_ORDER);
+            publishKitchenTicketToAgent(orderId, orderItemIds, PrintJobEvent.JobType.KITCHEN_ORDER, requestedPrinterName, requestedPaperSize);
         }
     }
 
     @Override
     public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds) {
+        printKitchenReadyTicket(orderId, readyOrderItemIds, null, null);
+    }
+
+    @Override
+    public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds, String requestedPrinterName, String requestedPaperSize) {
+        String defaultPrinterName = normalizePrinterName(requestedPrinterName);
+        String paperSize = normalizePaperSize(requestedPaperSize);
         if (isPrintAgentOnline()) {
             RestaurantSettingResponse settings = settingService.getSettings();
             if (Boolean.FALSE.equals(settings.getPrintReadyTicket())) {
                 return;
             }
-            publishKitchenTicketToAgent(orderId, readyOrderItemIds, PrintJobEvent.JobType.KITCHEN_READY);
+            publishKitchenTicketToAgent(orderId, readyOrderItemIds, PrintJobEvent.JobType.KITCHEN_READY, defaultPrinterName, paperSize);
             return;
         }
 
@@ -344,10 +369,6 @@ public class PrinterServiceImpl implements PrinterService {
                     log.debug("Kitchen ready ticket printing is disabled by configuration.");
                     return;
                 }
-
-                String defaultPrinterName = settings.getReadyTicketPrinterName();
-                String paperSize = settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize()
-                        : "K80";
 
                 Order order = orderRepository.findByIdWithSessionAndTable(orderId).orElse(null);
                 if (order == null) {

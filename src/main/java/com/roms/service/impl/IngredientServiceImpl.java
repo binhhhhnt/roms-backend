@@ -4,12 +4,16 @@ import com.roms.dto.request.CreateIngredientRequest;
 import com.roms.dto.request.UpdateIngredientRequest;
 import com.roms.dto.response.IngredientResponse;
 import com.roms.entity.Ingredient;
+import com.roms.enums.IngredientType;
 import com.roms.enums.MenuItemStatus;
+import com.roms.enums.UserRole;
 import com.roms.exception.BusinessRuleException;
+import com.roms.exception.ForbiddenException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.mapper.IngredientMapper;
 import com.roms.repository.IngredientRepository;
 import com.roms.repository.RecipeItemRepository;
+import com.roms.security.SecurityUtils;
 import com.roms.service.IngredientService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,9 +39,22 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional(readOnly = true)
     public Page<IngredientResponse> getIngredients(Boolean isActive, Pageable pageable) {
-        Page<Ingredient> page = (isActive != null)
-                ? ingredientRepository.findByIsActive(isActive, pageable)
-                : ingredientRepository.findAll(pageable);
+        return getIngredients(isActive, null, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<IngredientResponse> getIngredients(Boolean isActive, IngredientType ingredientType, Pageable pageable) {
+        Page<Ingredient> page;
+        if (isActive != null && ingredientType != null) {
+            page = ingredientRepository.findByIsActiveAndIngredientType(isActive, ingredientType, pageable);
+        } else if (ingredientType != null) {
+            page = ingredientRepository.findByIngredientType(ingredientType, pageable);
+        } else if (isActive != null) {
+            page = ingredientRepository.findByIsActive(isActive, pageable);
+        } else {
+            page = ingredientRepository.findAll(pageable);
+        }
         return page.map(ingredientMapper::toResponse);
     }
 
@@ -52,6 +69,12 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional
     public IngredientResponse createIngredient(CreateIngredientRequest request) {
+        IngredientType type = request.getIngredientType() != null
+                ? request.getIngredientType()
+                : IngredientType.RAW;
+        validatePreparationWritePermission(type);
+        validateExpectedYield(type, request.getExpectedYield());
+
         String trimmedName = request.getName().trim();
         if (ingredientRepository.existsByNameIgnoreCase(trimmedName)) {
             throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
@@ -60,7 +83,7 @@ public class IngredientServiceImpl implements IngredientService {
 
         Ingredient ingredient = ingredientMapper.toEntity(request);
         Ingredient saved = ingredientRepository.save(ingredient);
-        log.info("Created ingredient id={}, name={}", saved.getId(), saved.getName());
+        log.info("Created ingredient id={}, name={}, type={}", saved.getId(), saved.getName(), saved.getIngredientType());
         return ingredientMapper.toResponse(saved);
     }
 
@@ -100,6 +123,12 @@ public class IngredientServiceImpl implements IngredientService {
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
 
+        IngredientType type = ingredient.getIngredientType() != null
+                ? ingredient.getIngredientType()
+                : IngredientType.RAW;
+        validatePreparationWritePermission(type);
+        validateExpectedYield(type, request.getExpectedYield());
+
         String trimmedName = request.getName().trim();
         if (ingredientRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, id)) {
             throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
@@ -109,10 +138,35 @@ public class IngredientServiceImpl implements IngredientService {
         ingredient.setName(trimmedName);
         ingredient.setUnit(request.getUnit().trim());
         ingredient.setMinimumStock(request.getMinimumStock());
+        if (type == IngredientType.PREPARATION) {
+            ingredient.setExpectedYield(request.getExpectedYield());
+        }
 
         Ingredient updated = ingredientRepository.save(ingredient);
         log.info("Updated ingredient id={}", updated.getId());
         return ingredientMapper.toResponse(updated);
+    }
+
+    private void validatePreparationWritePermission(IngredientType type) {
+        if (type == IngredientType.PREPARATION) {
+            SecurityUtils.getCurrentUserRole().ifPresent(role -> {
+                if (role != UserRole.OWNER) {
+                    throw new ForbiddenException("Chỉ OWNER mới được quản lý danh mục bán thành phẩm (Preparation)");
+                }
+            });
+        }
+    }
+
+    private void validateExpectedYield(IngredientType type, BigDecimal expectedYield) {
+        if (type == IngredientType.PREPARATION) {
+            if (expectedYield == null || expectedYield.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleException("INVALID_EXPECTED_YIELD",
+                        "Bán thành phẩm (Preparation) phải có sản lượng dự kiến > 0");
+            }
+        } else if (expectedYield != null) {
+            throw new BusinessRuleException("INVALID_EXPECTED_YIELD",
+                    "Nguyên liệu thô (RAW) không sử dụng sản lượng dự kiến");
+        }
     }
 
     @Override

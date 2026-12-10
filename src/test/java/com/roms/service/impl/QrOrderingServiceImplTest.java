@@ -28,6 +28,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -160,8 +162,8 @@ class QrOrderingServiceImplTest {
         when(sessionRepository.findByTableIdAndStatus(10L, ServiceSessionStatus.ACTIVE))
                 .thenReturn(Optional.of(activeSession));
         when(menuItemRepository.findAllById(List.of(50L))).thenReturn(List.of(menuItem));
-        when(menuAvailabilityService.checkSellability(50L, 2)).thenReturn(
-                MenuItemSellabilityResponse.builder().menuItemId(50L).sellable(false).reason("OUT_OF_STOCK").build());
+        when(menuAvailabilityService.checkSellabilityBatch(anyCollection(), eq(Map.of(50L, 2)))).thenReturn(Map.of(
+                50L, MenuItemSellabilityResponse.builder().menuItemId(50L).sellable(false).reason("OUT_OF_STOCK").build()));
 
         QrOrderRequestCreateRequest request = QrOrderRequestCreateRequest.builder()
                 .guestLabel("Khach A")
@@ -181,8 +183,8 @@ class QrOrderingServiceImplTest {
         when(sessionRepository.findByTableIdAndStatus(10L, ServiceSessionStatus.ACTIVE))
                 .thenReturn(Optional.of(activeSession));
         when(menuItemRepository.findAllById(List.of(50L))).thenReturn(List.of(menuItem));
-        when(menuAvailabilityService.checkSellability(50L, 2)).thenReturn(
-                MenuItemSellabilityResponse.builder().menuItemId(50L).sellable(true).build());
+        when(menuAvailabilityService.checkSellabilityBatch(anyCollection(), eq(Map.of(50L, 2)))).thenReturn(Map.of(
+                50L, MenuItemSellabilityResponse.builder().menuItemId(50L).sellable(true).build()));
         when(qrOrderRequestRepository.save(any(QrOrderRequest.class))).thenAnswer(inv -> {
             QrOrderRequest req = inv.getArgument(0);
             req.setId(77L);

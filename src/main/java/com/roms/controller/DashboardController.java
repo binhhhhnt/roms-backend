@@ -2,6 +2,7 @@ package com.roms.controller;
 
 import com.roms.common.ApiResponse;
 import com.roms.dto.response.BestSellingDishResponse;
+import com.roms.dto.response.CancelReturnAuditPageResponse;
 import com.roms.dto.response.DailyRevenueExpenseResponse;
 import com.roms.dto.response.DashboardOverviewResponse;
 import com.roms.service.DashboardService;
@@ -52,6 +53,19 @@ public class DashboardController {
             @RequestParam(name = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         List<DailyRevenueExpenseResponse> response = dashboardService.getDailyTrends(startDate, endDate);
         return ResponseEntity.ok(ApiResponse.success("Daily trends retrieved successfully", response));
+    }
+
+    @GetMapping("/cancel-return-audit")
+    public ResponseEntity<ApiResponse<CancelReturnAuditPageResponse>> getCancelReturnAudit(
+            @RequestParam(name = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(name = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "type", defaultValue = "ALL") String type,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "50") int size) {
+        CancelReturnAuditPageResponse response = dashboardService.getCancelReturnAudit(
+                startDate, endDate, type, keyword, page, size);
+        return ResponseEntity.ok(ApiResponse.success("Cancel and return audit retrieved successfully", response));
     }
 
     @GetMapping("/export")

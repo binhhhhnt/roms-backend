@@ -30,15 +30,6 @@ public interface KitchenService {
     KitchenOrderResponse getKitchenOrderById(Long id);
 
     /**
-     * Accept a PENDING order into COOKING state.
-     * Must NOT deduct ingredients again (already deducted at order creation in BE-010).
-     *
-     * @param id order ID
-     * @return updated kitchen order response
-     */
-    KitchenOrderResponse acceptOrder(Long id);
-
-    /**
      * Batch action: "Nấu tất cả".
      * Advances parent order to COOKING (if PENDING) and transitions all PENDING items to COOKING.
      *
@@ -81,9 +72,29 @@ public interface KitchenService {
         printReadyTicket(orderId);
     }
 
+    default void printReadyTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
+        printReadyTicket(orderId, stationIds);
+    }
+
     void printOrderTicket(Long orderId);
 
     default void printOrderTicket(Long orderId, List<Long> stationIds) {
         printOrderTicket(orderId);
+    }
+
+    default void printOrderTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
+        printOrderTicket(orderId, stationIds);
+    }
+
+    default List<com.roms.dto.response.KitchenCancelRequestResponse> getPendingCancelRequests(List<Long> stationIds) {
+        return java.util.Collections.emptyList();
+    }
+
+    default OrderItemResponse approveCancelRequest(Long itemId) {
+        throw new UnsupportedOperationException("Not implemented");
+    }
+
+    default OrderItemResponse rejectCancelRequest(Long itemId, String reason) {
+        throw new UnsupportedOperationException("Not implemented");
     }
 }

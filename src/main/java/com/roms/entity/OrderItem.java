@@ -19,8 +19,8 @@ import java.time.LocalDateTime;
 public class OrderItem {
 
     public OrderItem(Long id, Order order, MenuItem menuItem, Integer quantity, BigDecimal unitPrice,
-                     String note, OrderItemStatus status, String terminationReason, User terminatedBy,
-                     LocalDateTime terminatedAt, LocalDateTime createdAt, LocalDateTime updatedAt) {
+            String note, OrderItemStatus status, String terminationReason, User terminatedBy,
+            LocalDateTime terminatedAt, LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
         this.order = order;
         this.menuItem = menuItem;
@@ -54,6 +54,10 @@ public class OrderItem {
     @JoinColumn(name = "station_id", nullable = false, updatable = false)
     private KitchenStation station;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "split_from_item_id")
+    private OrderItem splitFromItem;
+
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
 
@@ -64,6 +68,9 @@ public class OrderItem {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "returned_by")
     private User returnedBy;
+
+    @Column(name = "return_reason", length = 255)
+    private String returnReason;
 
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
@@ -93,6 +100,12 @@ public class OrderItem {
 
     @Column(name = "terminated_at")
     private LocalDateTime terminatedAt;
+
+    @Column(name = "cancel_request_status", length = 20)
+    private String cancelRequestStatus;
+
+    @Column(name = "cancel_request_quantity")
+    private Integer cancelRequestQuantity;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

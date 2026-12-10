@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Dedicated event publisher for Order and Kitchen WebSocket STOMP notifications (BE-021, BE-037).
@@ -173,5 +175,45 @@ public class OrderEventPublisher {
                 .build();
 
         stompEventPublisher.publishAfterCommit(StompDestinations.serviceReadyDishes(), readyEvent);
+    }
+
+    /**
+     * Publish cancel-request lifecycle events (CANCEL_REQUEST_CREATED, CANCEL_REQUEST_APPROVED, CANCEL_REQUEST_REJECTED)
+     * onto existing /topic/kitchen/orders and /topic/session/{id}/orders topics.
+     */
+    public void publishCancelRequestEvent(String eventType, OrderItem item, int requestedQuantity, String reason) {
+        if (stompEventPublisher == null || item == null) {
+            return;
+        }
+        Order parentOrder = item.getOrder();
+        Long sessionId = (parentOrder != null && parentOrder.getServiceSession() != null)
+                ? parentOrder.getServiceSession().getId() : null;
+        Long tableId = (parentOrder != null && parentOrder.getServiceSession() != null
+                && parentOrder.getServiceSession().getTable() != null)
+                ? parentOrder.getServiceSession().getTable().getId() : null;
+        String tableCode = (parentOrder != null && parentOrder.getServiceSession() != null
+                && parentOrder.getServiceSession().getTable() != null)
+                ? parentOrder.getServiceSession().getTable().getTableCode() : null;
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("type", eventType);
+        payload.put("orderId", parentOrder != null ? parentOrder.getId() : null);
+        payload.put("orderItemId", item.getId());
+        payload.put("sessionId", sessionId);
+        payload.put("tableId", tableId);
+        payload.put("tableCode", tableCode);
+        payload.put("menuItemId", item.getMenuItem() != null ? item.getMenuItem().getId() : null);
+        payload.put("menuItemName", item.getMenuItem() != null ? item.getMenuItem().getName() : null);
+        payload.put("stationId", item.getStation() != null ? item.getStation().getId() : null);
+        payload.put("stationName", item.getStation() != null ? item.getStation().getName() : null);
+        payload.put("requestedQuantity", requestedQuantity);
+        payload.put("reason", reason);
+        payload.put("occurredAt", LocalDateTime.now().toString());
+
+        stompEventPublisher.publishAfterCommit(StompDestinations.kitchenOrders(), payload);
+        if (sessionId != null) {
+            stompEventPublisher.publishAfterCommit(StompDestinations.sessionOrders(sessionId), payload);
+            stompEventPublisher.publishAfterCommit(StompDestinations.qrSession(sessionId), payload);
+        }
     }
 }

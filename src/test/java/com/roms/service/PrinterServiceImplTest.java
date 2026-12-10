@@ -62,14 +62,8 @@ class PrinterServiceImplTest {
 
     @Test
     void printBill_whenPrinterNotConfigured_skipsWithoutError() {
-        RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
-                .billPrinterName(null)
-                .build();
-        when(settingService.getSettings()).thenReturn(settings);
+        printerService.printBill(100L, null, "K80");
 
-        printerService.printBill(100L);
-
-        verify(settingService, timeout(1000)).getSettings();
         verify(billService, never()).getBillById(anyLong());
     }
 
@@ -77,8 +71,6 @@ class PrinterServiceImplTest {
     void printBill_whenPrinterConfigured_fetchesBill() {
         RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
                 .restaurantName("ROMS Test")
-                .billPrinterName("Microsoft Print to PDF")
-                .billPaperSize("K80")
                 .build();
         when(settingService.getSettings()).thenReturn(settings);
 
@@ -100,7 +92,7 @@ class PrinterServiceImplTest {
                 .build();
         when(billService.getBillById(100L)).thenReturn(bill);
 
-        printerService.printBill(100L);
+        printerService.printBill(100L, "Microsoft Print to PDF", "K80");
 
         verify(billService, timeout(1000)).getBillById(100L);
     }
@@ -109,8 +101,6 @@ class PrinterServiceImplTest {
     void printProforma_whenPrinterConfigured_fetchesPreview() {
         RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
                 .restaurantName("ROMS Test")
-                .billPrinterName("Microsoft Print to PDF")
-                .billPaperSize("K80")
                 .build();
         when(settingService.getSettings()).thenReturn(settings);
 
@@ -124,7 +114,10 @@ class PrinterServiceImplTest {
                 .build();
         when(billService.getBillPreview(200L)).thenReturn(preview);
 
-        printerService.printProforma(200L);
+        com.roms.dto.request.ProformaPrintRequest request = new com.roms.dto.request.ProformaPrintRequest();
+        request.setPrinterName("Microsoft Print to PDF");
+        request.setPaperSize("K80");
+        printerService.printProforma(200L, request);
 
         verify(billService, timeout(1000)).getBillPreview(200L);
     }
@@ -133,11 +126,10 @@ class PrinterServiceImplTest {
     void printKitchenReadyTicket_whenPrintingDisabled_skips() {
         RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
                 .printReadyTicket(false)
-                .readyTicketPrinterName("POS-80")
                 .build();
         when(settingService.getSettings()).thenReturn(settings);
 
-        printerService.printKitchenReadyTicket(10L, List.of(1L, 2L));
+        printerService.printKitchenReadyTicket(10L, List.of(1L, 2L), "POS-80", "K80");
 
         verify(settingService, timeout(1000)).getSettings();
         verify(orderRepository, never()).findById(anyLong());
@@ -147,8 +139,6 @@ class PrinterServiceImplTest {
     void printKitchenReadyTicket_whenEnabledAndConfigured_fetchesOrderAndItems() {
         RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
                 .printReadyTicket(true)
-                .readyTicketPrinterName("Microsoft Print to PDF")
-                .readyTicketPaperSize("K80")
                 .build();
         when(settingService.getSettings()).thenReturn(settings);
 
@@ -161,7 +151,7 @@ class PrinterServiceImplTest {
         OrderItem orderItem = OrderItem.builder().id(101L).menuItem(item).quantity(2).status(OrderItemStatus.READY).build();
         when(orderItemRepository.findAllByIdWithMenuItem(List.of(101L))).thenReturn(List.of(orderItem));
 
-        printerService.printKitchenReadyTicket(10L, List.of(101L));
+        printerService.printKitchenReadyTicket(10L, List.of(101L), "Microsoft Print to PDF", "K80");
 
         verify(orderRepository, timeout(1000)).findByIdWithSessionAndTable(10L);
         verify(orderItemRepository, timeout(1000)).findAllByIdWithMenuItem(List.of(101L));
@@ -171,8 +161,6 @@ class PrinterServiceImplTest {
     void printKitchenReadyTicket_withA5PaperAndLongNameWithNote_executesSuccessfully() {
         RestaurantSettingResponse settings = RestaurantSettingResponse.builder()
                 .printReadyTicket(true)
-                .readyTicketPrinterName("Microsoft Print to PDF")
-                .readyTicketPaperSize("A5")
                 .build();
         when(settingService.getSettings()).thenReturn(settings);
 
@@ -191,7 +179,7 @@ class PrinterServiceImplTest {
                 .build();
         when(orderItemRepository.findAllByIdWithMenuItem(List.of(102L))).thenReturn(List.of(orderItem));
 
-        printerService.printKitchenReadyTicket(11L, List.of(102L));
+        printerService.printKitchenReadyTicket(11L, List.of(102L), "Microsoft Print to PDF", "A5");
 
         verify(orderRepository, timeout(1000)).findByIdWithSessionAndTable(11L);
         verify(orderItemRepository, timeout(1000)).findAllByIdWithMenuItem(List.of(102L));

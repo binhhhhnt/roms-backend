@@ -53,7 +53,7 @@ class MenuItemReadServiceTest {
         var first = MenuItemImage.builder().id(11L).menuItem(item).displayOrder(0).imageUrl("https://example.com/1").build();
         var second = MenuItemImage.builder().id(12L).menuItem(item).displayOrder(1).imageUrl("https://example.com/2").build();
         when(images.findCatalogImages(List.of(8L))).thenReturn(List.of(first, second));
-        when(availability.checkSellability(8L, 2)).thenReturn(sellability(false, 2));
+        when(availability.checkSellabilityBatch(List.of(item), 2)).thenReturn(Map.of(8L, sellability(false, 2)));
         var result = service.getMenuItems(3L, null, 2, PageRequest.of(0, 20));
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getContent()).singleElement().satisfies(response -> {
@@ -126,7 +126,8 @@ class MenuItemReadServiceTest {
         var first = item(8L, true, MenuItemStatus.AVAILABLE); var second = item(9L, true, MenuItemStatus.AVAILABLE);
         when(menus.findCatalog(null, EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE), null, true, true, page)).thenReturn(new PageImpl<>(List.of(first, second), page, 2));
         when(images.findCatalogImages(List.of(8L, 9L))).thenReturn(List.of(MenuItemImage.builder().id(12L).menuItem(second).imageUrl("https://example.com/2").displayOrder(0).build()));
-        when(availability.checkSellability(anyLong(), eq(1))).thenReturn(sellability(true, 1));
+        when(availability.checkSellabilityBatch(List.of(first, second), 1))
+                .thenReturn(Map.of(8L, sellability(true, 1), 9L, sellability(true, 1)));
         var result = service.getMenuItems(null, null, 1, page);
         assertThat(result.getContent().get(0).getImages()).isEmpty();
         assertThat(result.getContent().get(1).getImages()).singleElement().satisfies(image -> assertThat(image.getMenuItemId()).isEqualTo(9L));

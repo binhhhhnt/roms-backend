@@ -52,20 +52,6 @@ public class RestaurantSetting {
     @Builder.Default
     private Boolean printKitchenOrderTicket = false;
 
-    @Column(name = "bill_printer_name", length = 255)
-    private String billPrinterName;
-
-    @Column(name = "bill_paper_size", nullable = false, length = 20)
-    @Builder.Default
-    private String billPaperSize = "K80";
-
-    @Column(name = "ready_ticket_printer_name", length = 255)
-    private String readyTicketPrinterName;
-
-    @Column(name = "ready_ticket_paper_size", nullable = false, length = 20)
-    @Builder.Default
-    private String readyTicketPaperSize = "K80";
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

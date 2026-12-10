@@ -27,6 +27,7 @@ public class StockMovementResponse {
     private Long purchaseItemId;
     private Long orderItemId;
     private Long inventoryCheckItemId;
+    private Long productionBatchId;
     private String note;
     private LocalDateTime occurredAt;
 }

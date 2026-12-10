@@ -21,6 +21,10 @@ public class DirectSaleItemDto {
     private Integer orderedQuantity;
     private Integer returnedQuantity;
     private Integer usedQuantity;
+    private Integer alreadyBilledQuantity;
+    private Boolean isDirectSale;
+    private String returnReason;
+    private String returnedByName;
     private BigDecimal unitPrice;
     private BigDecimal subtotal;
     private OrderItemStatus status;

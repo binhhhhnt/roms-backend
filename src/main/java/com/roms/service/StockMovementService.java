@@ -4,6 +4,7 @@ import com.roms.dto.response.StockMovementResponse;
 import com.roms.entity.Ingredient;
 import com.roms.entity.InventoryCheckItem;
 import com.roms.entity.OrderItem;
+import com.roms.entity.ProductionBatch;
 import com.roms.entity.PurchaseItem;
 import com.roms.entity.StockMovement;
 import com.roms.enums.StockMovementType;
@@ -22,6 +23,12 @@ public interface StockMovementService {
 
     StockMovement recordOrderConsumption(Ingredient ingredient, BigDecimal quantityChange,
                                          OrderItem orderItem, String note);
+
+    StockMovement recordProductionConsumption(Ingredient ingredient, BigDecimal quantityChange,
+                                              ProductionBatch productionBatch, String note);
+
+    StockMovement recordProductionOutput(Ingredient ingredient, BigDecimal quantityChange,
+                                         ProductionBatch productionBatch, String note);
 
     Page<StockMovementResponse> getMovements(Long ingredientId, StockMovementType movementType, Pageable pageable);
 }

@@ -358,10 +358,11 @@ class OrderConcurrencyIntegrationTest {
         Long item1Id = orderRes.getItems().get(0).getId();
         Long item2Id = orderRes.getItems().get(1).getId();
 
-        // Step 2: Kitchen accepts order: transitions to COOKING (no stock re-deducted)
+        // Step 2: Kitchen starts cooking item 1: transitions item 1 and order to COOKING (no stock re-deducted)
         authenticate(kitchenStaffUser, null);
-        KitchenOrderResponse kitchenRes = kitchenService.acceptOrder(orderId);
-        assertThat(kitchenRes.getStatus()).isEqualTo(OrderStatus.COOKING);
+        OrderItemResponse item1Cooking = kitchenService.updateOrderItemStatus(orderId, item1Id,
+                new UpdateOrderItemStatusRequest(OrderItemStatus.COOKING));
+        assertThat(item1Cooking.getStatus()).isEqualTo(OrderItemStatus.COOKING);
 
         // Step 3: Cancelling order when it is COOKING must fail with 409 Conflict
         authenticate(tableUser, testSession.getId());
@@ -369,12 +370,8 @@ class OrderConcurrencyIntegrationTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Only PENDING orders can be cancelled");
 
-        // Step 4: Advance item 1: PENDING -> COOKING -> READY
+        // Step 4: Advance item 1: COOKING -> READY
         authenticate(kitchenStaffUser, null);
-        OrderItemResponse item1Cooking = kitchenService.updateOrderItemStatus(orderId, item1Id,
-                new UpdateOrderItemStatusRequest(OrderItemStatus.COOKING));
-        assertThat(item1Cooking.getStatus()).isEqualTo(OrderItemStatus.COOKING);
-
         OrderItemResponse item1Ready = kitchenService.updateOrderItemStatus(orderId, item1Id,
                 new UpdateOrderItemStatusRequest(OrderItemStatus.READY));
         assertThat(item1Ready.getStatus()).isEqualTo(OrderItemStatus.READY);
@@ -400,12 +397,6 @@ class OrderConcurrencyIntegrationTest {
         // Step 7: All non-cancelled items are COMPLETED -> Parent order MUST automatically be COMPLETED!
         Order completedOrder = orderRepository.findById(orderId).orElseThrow();
         assertThat(completedOrder.getStatus()).isEqualTo(OrderStatus.COMPLETED);
-
-        // Step 8: Verify kitchen cannot accept an already COMPLETED order (409 Conflict)
-        authenticate(kitchenStaffUser, null);
-        assertThatThrownBy(() -> kitchenService.acceptOrder(orderId))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("Only PENDING orders can be accepted");
     }
 
     @Test
@@ -430,11 +421,8 @@ class OrderConcurrencyIntegrationTest {
         authenticate(tableUser, testSession.getId());
         orderService.cancelOrderItem(orderId, item2Id, new CancelOrderItemRequest("Khách hủy món 2"));
 
-        // Kitchen accepts order -> COOKING
+        // Advance Item 1: PENDING -> COOKING -> READY (also transitions order to COOKING)
         authenticate(kitchenStaffUser, null);
-        kitchenService.acceptOrder(orderId);
-
-        // Advance Item 1: PENDING -> COOKING -> READY
         kitchenService.updateOrderItemStatus(orderId, item1Id, new UpdateOrderItemStatusRequest(OrderItemStatus.COOKING));
         kitchenService.updateOrderItemStatus(orderId, item1Id, new UpdateOrderItemStatusRequest(OrderItemStatus.READY));
 

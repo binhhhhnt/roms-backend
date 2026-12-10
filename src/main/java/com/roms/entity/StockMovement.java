@@ -22,6 +22,14 @@ public class StockMovement {
                          BigDecimal quantityChange, BigDecimal balanceAfter, PurchaseItem purchaseItem,
                          OrderItem orderItem, InventoryCheckItem inventoryCheckItem, String note,
                          LocalDateTime occurredAt) {
+        this(id, ingredient, movementType, quantityChange, balanceAfter, purchaseItem,
+                orderItem, inventoryCheckItem, null, note, occurredAt);
+    }
+
+    public StockMovement(Long id, Ingredient ingredient, StockMovementType movementType,
+                         BigDecimal quantityChange, BigDecimal balanceAfter, PurchaseItem purchaseItem,
+                         OrderItem orderItem, InventoryCheckItem inventoryCheckItem,
+                         ProductionBatch productionBatch, String note, LocalDateTime occurredAt) {
         this.id = id;
         this.ingredient = ingredient;
         this.movementType = movementType;
@@ -30,6 +38,7 @@ public class StockMovement {
         this.purchaseItem = purchaseItem;
         this.orderItem = orderItem;
         this.inventoryCheckItem = inventoryCheckItem;
+        this.productionBatch = productionBatch;
         this.note = note;
         this.occurredAt = occurredAt;
     }
@@ -63,6 +72,10 @@ public class StockMovement {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inventory_check_item_id")
     private InventoryCheckItem inventoryCheckItem;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "production_batch_id")
+    private ProductionBatch productionBatch;
 
     @Column(name = "note", length = 255)
     private String note;

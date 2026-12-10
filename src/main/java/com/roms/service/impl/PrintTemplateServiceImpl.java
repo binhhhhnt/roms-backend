@@ -18,7 +18,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
     public String renderPreviewHtml(PrintJobEvent.JobType type, String paperSizeOverride) {
         RestaurantSettingResponse settings = settingService.getSettings();
         PrintJobEvent.JobType jobType = type != null ? type : PrintJobEvent.JobType.BILL;
-        String paperSize = resolvePaperSize(jobType, paperSizeOverride, settings);
+        String paperSize = resolvePaperSize(paperSizeOverride);
 
         if (jobType == PrintJobEvent.JobType.KITCHEN_READY || jobType == PrintJobEvent.JobType.KITCHEN_ORDER) {
             return buildKitchenTicketPreviewHtml(jobType, paperSize);
@@ -26,14 +26,11 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
         return buildReceiptPreviewHtml(jobType, paperSize, settings);
     }
 
-    private String resolvePaperSize(PrintJobEvent.JobType type, String override, RestaurantSettingResponse settings) {
+    private String resolvePaperSize(String override) {
         if (override != null && !override.isBlank() && !"DEFAULT".equalsIgnoreCase(override)) {
             return override.trim().toUpperCase();
         }
-        if (type == PrintJobEvent.JobType.BILL || type == PrintJobEvent.JobType.PROFORMA) {
-            return settings.getBillPaperSize() != null ? settings.getBillPaperSize() : "K80";
-        }
-        return settings.getReadyTicketPaperSize() != null ? settings.getReadyTicketPaperSize() : "K80";
+        return "K80";
     }
 
     private String buildReceiptPreviewHtml(PrintJobEvent.JobType type, String paperSize, RestaurantSettingResponse settings) {
@@ -167,7 +164,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                 address.isBlank() ? "" : "<div>" + address + "</div>",
                 phone.isBlank() ? "" : "<div>Hotline: " + phone + "</div>",
                 docTitle,
-                isProforma ? "" : "<tr><td>Mã HĐ: BILL-20261128-0001</td></tr>",
+                isProforma ? "" : "<tr><td>Mã HĐ: B-20261128-0001</td></tr>",
                 isProforma ? "" : "<tr style=\"font-size: " + (isK58 ? "8.5px" : "10px") + "; font-weight: normal;\"><td>- Tiền mặt:</td><td class=\"text-right\">206.000&nbsp;₫</td></tr>",
                 isProforma ? "<div>(Phiếu tạm tính dùng đối soát trước khi thanh toán)</div>" : "",
                 footer

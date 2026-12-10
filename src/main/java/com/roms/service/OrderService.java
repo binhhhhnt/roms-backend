@@ -78,6 +78,10 @@ public interface OrderService {
      */
     OrderItemResponse cancelOrderItem(Long orderId, Long itemId, CancelOrderItemRequest request);
 
+    OrderItemResponse requestCancelCookingItem(Long orderId, Long itemId, CancelOrderItemRequest request);
+
+    OrderItemResponse approveCookingCancelItem(Long orderId, Long itemId, com.roms.entity.User approver);
+
     /**
      * Waitstaff delivery confirmation: mark a READY item as COMPLETED.
      * Auto-completes parent order when all non-cancelled items reach COMPLETED.

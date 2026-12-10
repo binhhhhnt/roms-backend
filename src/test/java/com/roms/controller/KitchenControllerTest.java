@@ -108,20 +108,7 @@ class KitchenControllerTest {
         long orderId = orderData.path("id").asLong();
         long itemId = orderData.path("items").get(0).path("id").asLong();
 
-        // 2. Kitchen accepts order
-        mockMvc.perform(post("/api/kitchen/orders/" + orderId + "/accept")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + kitchenToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.status").value("COOKING"));
-
-        // 3. Second accept yields 409 Conflict
-        mockMvc.perform(post("/api/kitchen/orders/" + orderId + "/accept")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + kitchenToken))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("INVALID_ORDER_STATUS"));
-
-        // 4. Kitchen starts cooking item
+        // 2. Kitchen starts cooking item (also advances order to COOKING)
         mockMvc.perform(patch("/api/kitchen/orders/" + orderId + "/items/" + itemId + "/status")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + kitchenToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -221,17 +208,17 @@ class KitchenControllerTest {
     }
 
     @Test
-    @DisplayName("SERVICE_STAFF cannot accept order (403 Forbidden)")
-    void serviceStaffCannotAcceptOrder() throws Exception {
+    @DisplayName("SERVICE_STAFF cannot cook-all order (403 Forbidden)")
+    void serviceStaffCannotCookAllOrder() throws Exception {
         String serviceToken = loginAndGetToken("service01", "Password@123");
 
-        mockMvc.perform(post("/api/kitchen/orders/1/accept")
+        mockMvc.perform(post("/api/kitchen/orders/1/cook-all")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    @DisplayName("TABLE_ACCOUNT cannot view or accept kitchen orders (403 Forbidden)")
+    @DisplayName("TABLE_ACCOUNT cannot view kitchen orders (403 Forbidden)")
     void tableAccountCannotAccessKitchenApis() throws Exception {
         String tableToken = loginAndGetToken("table_t01", "Password@123");
 

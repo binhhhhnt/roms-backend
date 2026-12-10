@@ -2,6 +2,9 @@ package com.roms.service.impl;
 
 import com.roms.common.FinancialReportExcelUtil;
 import com.roms.dto.response.BestSellingDishResponse;
+import com.roms.dto.response.CancelReturnAuditItemResponse;
+import com.roms.dto.response.CancelReturnAuditPageResponse;
+import com.roms.dto.response.CancelReturnAuditSummaryResponse;
 import com.roms.dto.response.DailyRevenueExpenseResponse;
 import com.roms.dto.response.DashboardOverviewResponse;
 import com.roms.enums.OrderStatus;
@@ -16,12 +19,14 @@ import com.roms.repository.ServiceSessionRepository;
 import com.roms.service.DashboardService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -158,6 +163,126 @@ public class DashboardServiceImpl implements DashboardService {
     public byte[] exportDailyReportExcel(LocalDate startDate, LocalDate endDate) {
         List<DailyRevenueExpenseResponse> trends = getDailyTrends(startDate, endDate);
         return FinancialReportExcelUtil.generateDailyFinancialReportExcel(trends, startDate, endDate);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CancelReturnAuditPageResponse getCancelReturnAudit(
+            LocalDate startDate, LocalDate endDate, String type, String keyword, int page, int size) {
+        DateRange range = resolveDateRange(startDate, endDate);
+
+        String normalizedType = (type == null || type.isBlank()) ? "ALL" : type.trim().toUpperCase();
+        if (!List.of("ALL", "CANCELLED", "RETURN_COOKED", "RETURN_DIRECT").contains(normalizedType)) {
+            normalizedType = "ALL";
+        }
+
+        String keywordPattern = (keyword == null || keyword.isBlank())
+                ? null
+                : "%" + keyword.trim().toLowerCase() + "%";
+
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+
+        Page<Object[]> auditPage = orderItemRepository.findCancelReturnAuditPage(
+                range.startDateTime(), range.endDateTime(), normalizedType, keywordPattern, pageable);
+
+        List<CancelReturnAuditItemResponse> items = new ArrayList<>(auditPage.getContent().size());
+        for (Object[] row : auditPage.getContent()) {
+            int qty = row[8] != null ? ((Number) row[8]).intValue() : 0;
+            BigDecimal unitPrice = toBigDecimal(row[9]);
+            String eventType = (String) row[7];
+            String actorName = (String) row[11];
+            if (actorName == null || actorName.isBlank()) {
+                actorName = "CANCELLED".equals(eventType) ? "Khách / Hệ thống" : "Thu ngân";
+            }
+
+            items.add(CancelReturnAuditItemResponse.builder()
+                    .orderItemId(((Number) row[0]).longValue())
+                    .orderId(((Number) row[1]).longValue())
+                    .sessionId(((Number) row[2]).longValue())
+                    .sessionCode((String) row[3])
+                    .tableName((String) row[4])
+                    .menuItemName((String) row[5])
+                    .isDirectSale(Boolean.TRUE.equals(row[6]))
+                    .eventType(eventType)
+                    .quantity(qty)
+                    .unitPrice(unitPrice)
+                    .lossAmount(unitPrice.multiply(BigDecimal.valueOf(qty)))
+                    .reason((String) row[10])
+                    .actorName(actorName)
+                    .occurredAt((LocalDateTime) row[12])
+                    .build());
+        }
+
+        List<Object[]> summaryRows = orderItemRepository.summarizeCancelReturnAudit(
+                range.startDateTime(), range.endDateTime());
+        Object[] summaryRow = (summaryRows != null && !summaryRows.isEmpty())
+                ? summaryRows.get(0)
+                : new Object[6];
+
+        BigDecimal cancelledAmount = toBigDecimal(summaryRow[0]);
+        long cancelledQty = toLong(summaryRow[1]);
+        BigDecimal cookedReturnedAmount = toBigDecimal(summaryRow[2]);
+        long cookedReturnedQty = toLong(summaryRow[3]);
+        BigDecimal directReturnedAmount = toBigDecimal(summaryRow[4]);
+        long directReturnedQty = toLong(summaryRow[5]);
+
+        BigDecimal totalReturnedAmount = cookedReturnedAmount.add(directReturnedAmount);
+        long totalReturnedQty = cookedReturnedQty + directReturnedQty;
+
+        BigDecimal netRevenue = orderItemRepository.sumRevenueBetweenDates(range.startDateTime(), range.endDateTime());
+        if (netRevenue == null) {
+            netRevenue = BigDecimal.ZERO;
+        }
+        BigDecimal totalLoss = cancelledAmount.add(totalReturnedAmount);
+        BigDecimal grossOrderValue = netRevenue.add(totalLoss);
+        double cancelReturnRatePercent = grossOrderValue.compareTo(BigDecimal.ZERO) > 0
+                ? totalLoss.multiply(BigDecimal.valueOf(100))
+                        .divide(grossOrderValue, 2, RoundingMode.HALF_UP)
+                        .doubleValue()
+                : 0.0;
+
+        List<Object[]> topReasons = orderItemRepository.findTopCancelReturnReasons(
+                range.startDateTime(), range.endDateTime(), PageRequest.of(0, 1));
+        String topReason = null;
+        long topReasonCount = 0;
+        if (topReasons != null && !topReasons.isEmpty()) {
+            topReason = (String) topReasons.get(0)[0];
+            topReasonCount = toLong(topReasons.get(0)[1]);
+        }
+
+        CancelReturnAuditSummaryResponse summary = CancelReturnAuditSummaryResponse.builder()
+                .totalCancelledAmount(cancelledAmount)
+                .totalCancelledQty(cancelledQty)
+                .totalReturnedAmount(totalReturnedAmount)
+                .totalReturnedQty(totalReturnedQty)
+                .cookedReturnedAmount(cookedReturnedAmount)
+                .cookedReturnedQty(cookedReturnedQty)
+                .directReturnedAmount(directReturnedAmount)
+                .directReturnedQty(directReturnedQty)
+                .cancelReturnRatePercent(cancelReturnRatePercent)
+                .topReason(topReason)
+                .topReasonCount(topReasonCount)
+                .build();
+
+        return CancelReturnAuditPageResponse.builder()
+                .summary(summary)
+                .items(items)
+                .page(auditPage.getNumber())
+                .size(auditPage.getSize())
+                .totalElements(auditPage.getTotalElements())
+                .totalPages(auditPage.getTotalPages())
+                .build();
+    }
+
+    private BigDecimal toBigDecimal(Object val) {
+        if (val == null) return BigDecimal.ZERO;
+        return val instanceof BigDecimal bd ? bd : new BigDecimal(val.toString());
+    }
+
+    private long toLong(Object val) {
+        return val == null ? 0L : ((Number) val).longValue();
     }
 
     private Map<LocalDate, BigDecimal> toDateMap(List<Object[]> rows) {

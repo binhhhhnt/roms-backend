@@ -3,6 +3,10 @@ package com.roms.service;
 import com.roms.dto.request.UpdateMenuStatusRequest;
 import com.roms.dto.response.MenuItemSellabilityResponse;
 import com.roms.dto.response.MenuItemStatusResponse;
+import com.roms.entity.MenuItem;
+
+import java.util.Collection;
+import java.util.Map;
 
 public interface MenuAvailabilityService {
 
@@ -27,6 +31,18 @@ public interface MenuAvailabilityService {
      * @return sellability details
      */
     MenuItemSellabilityResponse checkSellability(Long id, Integer quantity);
+
+    /**
+     * Batch check live sellability for a collection of already-loaded menu items with a uniform quantity.
+     * Avoids N+1 recipe/ingredient queries.
+     */
+    Map<Long, MenuItemSellabilityResponse> checkSellabilityBatch(Collection<MenuItem> items, int quantity);
+
+    /**
+     * Batch check live sellability for a collection of already-loaded menu items with per-item quantities.
+     * Avoids N+1 recipe/ingredient queries.
+     */
+    Map<Long, MenuItemSellabilityResponse> checkSellabilityBatch(Collection<MenuItem> items, Map<Long, Integer> quantitiesByMenuItemId);
 
     /**
      * Tự động quét và chuyển trạng thái các món ăn đang AVAILABLE sang TEMPORARILY_UNAVAILABLE

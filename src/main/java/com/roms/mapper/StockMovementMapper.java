@@ -23,6 +23,7 @@ public class StockMovementMapper {
                 .purchaseItemId(movement.getPurchaseItem() != null ? movement.getPurchaseItem().getId() : null)
                 .orderItemId(movement.getOrderItem() != null ? movement.getOrderItem().getId() : null)
                 .inventoryCheckItemId(movement.getInventoryCheckItem() != null ? movement.getInventoryCheckItem().getId() : null)
+                .productionBatchId(movement.getProductionBatch() != null ? movement.getProductionBatch().getId() : null)
                 .note(movement.getNote())
                 .occurredAt(movement.getOccurredAt())
                 .build();

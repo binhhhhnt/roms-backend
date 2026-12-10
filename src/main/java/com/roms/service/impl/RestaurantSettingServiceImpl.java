@@ -50,27 +50,13 @@ public class RestaurantSettingServiceImpl implements RestaurantSettingService {
         if (request.getPrintKitchenOrderTicket() != null) {
             setting.setPrintKitchenOrderTicket(request.getPrintKitchenOrderTicket());
         }
-        if (request.getBillPrinterName() != null) {
-            String val = request.getBillPrinterName().trim();
-            setting.setBillPrinterName(val.isEmpty() ? null : val);
-        }
-        if (request.getBillPaperSize() != null) {
-            setting.setBillPaperSize(request.getBillPaperSize());
-        }
-        if (request.getReadyTicketPrinterName() != null) {
-            String val = request.getReadyTicketPrinterName().trim();
-            setting.setReadyTicketPrinterName(val.isEmpty() ? null : val);
-        }
-        if (request.getReadyTicketPaperSize() != null) {
-            setting.setReadyTicketPaperSize(request.getReadyTicketPaperSize());
-        }
         if (request.getQrOrderingEnabled() != null) {
             setting.setQrOrderingEnabled(request.getQrOrderingEnabled());
         }
 
         RestaurantSetting saved = settingRepository.save(setting);
-        log.info("Updated restaurant setting: id={}, vatInclusive={}, billPrinter={}, readyPrinter={}",
-                saved.getId(), saved.getMenuPriceIncludesVat(), saved.getBillPrinterName(), saved.getReadyTicketPrinterName());
+        log.info("Updated restaurant setting: id={}, vatInclusive={}",
+                saved.getId(), saved.getMenuPriceIncludesVat());
         return settingMapper.toResponse(saved);
     }
 
@@ -91,8 +77,6 @@ public class RestaurantSettingServiceImpl implements RestaurantSettingService {
                                 .receiptFooter("Cảm ơn quý khách và hẹn gặp lại! Wifi: ROMS_VIP / Pass: 88888888")
                                 .printReadyTicket(true)
                                 .printKitchenOrderTicket(false)
-                                .billPaperSize("K80")
-                                .readyTicketPaperSize("K80")
                                 .qrOrderingEnabled(true)
                                 .build()
                 ));

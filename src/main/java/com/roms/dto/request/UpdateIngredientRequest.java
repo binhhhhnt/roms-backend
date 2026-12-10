@@ -31,4 +31,7 @@ public class UpdateIngredientRequest {
      */
     @DecimalMin(value = "0", message = "Minimum stock must be >= 0")
     private BigDecimal minimumStock;
+
+    @DecimalMin(value = "0.001", message = "Expected yield must be > 0")
+    private BigDecimal expectedYield;
 }

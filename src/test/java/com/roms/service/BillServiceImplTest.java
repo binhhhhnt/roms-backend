@@ -41,6 +41,12 @@ class BillServiceImplTest {
     private BillRepository billRepository;
 
     @Mock
+    private BillItemRepository billItemRepository;
+
+    @Mock
+    private RestaurantTableRepository tableRepository;
+
+    @Mock
     private ServiceSessionRepository sessionRepository;
 
     @Mock
@@ -63,6 +69,9 @@ class BillServiceImplTest {
 
     @Mock
     private StompEventPublisher stompEventPublisher;
+
+    @Mock
+    private BillCodeGenerator billCodeGenerator;
 
     @InjectMocks
     private BillServiceImpl billService;
@@ -215,11 +224,10 @@ class BillServiceImplTest {
     void checkout_CashPayment_Success() {
         when(userRepository.findById(1L)).thenReturn(Optional.of(ownerUser));
         when(sessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeSession));
-        when(billRepository.findByServiceSessionId(100L)).thenReturn(Optional.empty());
         when(orderItemRepository.findAllBySessionIdWithMenuItem(100L))
                 .thenReturn(List.of(completedBeer, completedBeef));
         when(restaurantSettingService.isMenuPriceIncludesVat()).thenReturn(true);
-        when(billRepository.findMaxSequenceForDate(anyString())).thenReturn(5);
+        when(billCodeGenerator.nextBillCode()).thenReturn("B-20261211-0006");
 
         when(billRepository.save(any(Bill.class))).thenAnswer(invocation -> {
             Bill b = invocation.getArgument(0);
@@ -262,12 +270,11 @@ class BillServiceImplTest {
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(ownerUser));
         when(sessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeSession));
-        when(billRepository.findByServiceSessionId(100L)).thenReturn(Optional.empty());
         when(orderItemRepository.findAllBySessionIdWithMenuItem(100L))
                 .thenReturn(List.of(completedBeer, completedBeef));
         when(restaurantSettingService.isMenuPriceIncludesVat()).thenReturn(true);
         when(promotionRepository.findByCodeAndIsDeletedFalse("GIAM10")).thenReturn(Optional.of(promo));
-        when(billRepository.findMaxSequenceForDate(anyString())).thenReturn(0);
+        when(billCodeGenerator.nextBillCode()).thenReturn("B-20261211-0001");
 
         when(billRepository.save(any(Bill.class))).thenAnswer(invocation -> {
             Bill b = invocation.getArgument(0);
@@ -305,7 +312,6 @@ class BillServiceImplTest {
     void checkout_ThrowsWhenPaymentMismatch() {
         when(userRepository.findById(1L)).thenReturn(Optional.of(ownerUser));
         when(sessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(activeSession));
-        when(billRepository.findByServiceSessionId(100L)).thenReturn(Optional.empty());
         when(orderItemRepository.findAllBySessionIdWithMenuItem(100L))
                 .thenReturn(List.of(completedBeer, completedBeef));
         when(restaurantSettingService.isMenuPriceIncludesVat()).thenReturn(true);

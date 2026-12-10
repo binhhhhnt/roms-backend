@@ -4,6 +4,7 @@ import com.roms.dto.request.MenuItemWriteRequest;
 import com.roms.dto.response.MenuItemResponse;
 import com.roms.dto.response.MenuItemReadResponse;
 import com.roms.dto.response.MenuItemImageResponse;
+import com.roms.dto.response.MenuItemSellabilityResponse;
 import com.roms.common.PageResponse;
 import com.roms.entity.KitchenStation;
 import com.roms.entity.MenuItem;
@@ -99,9 +100,10 @@ public class MenuItemServiceImpl implements MenuItemService {
         Map<Long, List<MenuItemImageResponse>> groupedImages = images.findCatalogImages(ids).stream()
                 .collect(Collectors.groupingBy(image -> image.getMenuItem().getId(),
                         Collectors.mapping(imageMapper::toResponse, Collectors.toList())));
+        Map<Long, MenuItemSellabilityResponse> sellabilityMap = availability.checkSellabilityBatch(page.getContent(), quantity);
         return PageResponse.from(page,
-                item -> readResponse(item, groupedImages.getOrDefault(item.getId(), List.of()), quantity,
-                        defaultStation));
+                item -> readResponse(item, groupedImages.getOrDefault(item.getId(), List.of()),
+                        sellabilityMap.get(item.getId()), defaultStation));
     }
 
     @Override
@@ -129,8 +131,13 @@ public class MenuItemServiceImpl implements MenuItemService {
 
     private MenuItemReadResponse readResponse(MenuItem item, List<MenuItemImageResponse> imageResponses,
             int quantity, KitchenStation defaultStation) {
+        return readResponse(item, imageResponses, availability.checkSellability(item.getId(), quantity), defaultStation);
+    }
+
+    private MenuItemReadResponse readResponse(MenuItem item, List<MenuItemImageResponse> imageResponses,
+            MenuItemSellabilityResponse sellability, KitchenStation defaultStation) {
         return mapper.toReadResponse(item, categoryMapper.toResponse(item.getCategory()), imageResponses,
-                availability.checkSellability(item.getId(), quantity), defaultStation);
+                sellability, defaultStation);
     }
 
     private UserRole currentRole() {

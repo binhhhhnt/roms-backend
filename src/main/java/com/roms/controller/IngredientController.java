@@ -6,6 +6,7 @@ import com.roms.dto.request.CreateIngredientRequest;
 import com.roms.dto.request.ImportIngredientsRequest;
 import com.roms.dto.request.UpdateIngredientRequest;
 import com.roms.dto.response.IngredientResponse;
+import com.roms.enums.IngredientType;
 import com.roms.service.IngredientExcelService;
 import com.roms.service.IngredientService;
 import jakarta.validation.Valid;
@@ -34,8 +35,9 @@ public class IngredientController {
     @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF', 'KITCHEN_STAFF')")
     public ResponseEntity<ApiResponse<PageResponse<IngredientResponse>>> getIngredients(
             @RequestParam(required = false) Boolean isActive,
+            @RequestParam(required = false) IngredientType ingredientType,
             @PageableDefault(size = 20, sort = "name", direction = Sort.Direction.ASC) Pageable pageable) {
-        var page = ingredientService.getIngredients(isActive, pageable);
+        var page = ingredientService.getIngredients(isActive, ingredientType, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.from(page)));
     }
 

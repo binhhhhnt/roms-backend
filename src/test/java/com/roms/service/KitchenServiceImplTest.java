@@ -116,49 +116,6 @@ class KitchenServiceImplTest {
     }
 
     @Test
-    @DisplayName("acceptOrder: transitions PENDING order to COOKING and emits STOMP (no stock deducted)")
-    void shouldAcceptOrderSuccessfully() {
-        authenticate(UserRole.KITCHEN_STAFF);
-
-        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
-        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(orderItemRepository.findByOrderIdWithMenuItem(10L)).thenReturn(List.of(testItem1, testItem2));
-
-        KitchenOrderResponse response = kitchenService.acceptOrder(10L);
-
-        assertThat(response).isNotNull();
-        assertThat(response.getStatus()).isEqualTo(OrderStatus.COOKING);
-        assertThat(testOrder.getStatus()).isEqualTo(OrderStatus.COOKING);
-        verify(orderRepository).save(testOrder);
-        verify(orderEventPublisher).publishOrderStatusChanged(testOrder, OrderStatus.PENDING, OrderStatus.COOKING);
-    }
-
-    @Test
-    @DisplayName("acceptOrder: throws 409 Conflict if order is already COOKING")
-    void shouldThrowConflictWhenOrderAlreadyCooking() {
-        authenticate(UserRole.KITCHEN_STAFF);
-        testOrder.setStatus(OrderStatus.COOKING);
-
-        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
-
-        assertThatThrownBy(() -> kitchenService.acceptOrder(10L))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("Only PENDING orders can be accepted");
-
-        verify(orderRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("acceptOrder: throws 403 Forbidden if SERVICE_STAFF attempts to accept order")
-    void shouldThrowForbiddenWhenServiceStaffAcceptsOrder() {
-        authenticate(UserRole.SERVICE_STAFF);
-
-        assertThatThrownBy(() -> kitchenService.acceptOrder(10L))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessageContaining("Only KITCHEN_STAFF or OWNER can accept orders");
-    }
-
-    @Test
     @DisplayName("cookAll: advances PENDING order and all PENDING items to COOKING")
     void shouldCookAllPendingItemsSuccessfully() {
         authenticate(UserRole.KITCHEN_STAFF);
@@ -322,19 +279,6 @@ class KitchenServiceImplTest {
     }
 
     @Test
-    @DisplayName("acceptOrder: throws 409 Conflict if order is already COMPLETED")
-    void shouldThrowConflictWhenAcceptingCompletedOrder() {
-        authenticate(UserRole.KITCHEN_STAFF);
-        testOrder.setStatus(OrderStatus.COMPLETED);
-
-        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
-
-        assertThatThrownBy(() -> kitchenService.acceptOrder(10L))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("Only PENDING orders can be accepted");
-    }
-
-    @Test
     @DisplayName("updateOrderItemStatus: mixed order with 1 COMPLETED and 1 CANCELLED -> parent order completes")
     void shouldAutoCompleteOrderWithMixedCompletedAndCancelledItems() {
         authenticate(UserRole.SERVICE_STAFF);
@@ -373,5 +317,95 @@ class KitchenServiceImplTest {
                 new UpdateOrderItemStatusRequest(OrderItemStatus.COOKING)))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Invalid status transition from READY to COOKING");
+    }
+
+    @Test
+    @DisplayName("updateOrderItemStatus: partial READY splits COOKING item into remaining COOKING + new READY row")
+    void shouldSplitCookingItemOnPartialReady() {
+        authenticate(UserRole.KITCHEN_STAFF);
+        testOrder.setStatus(OrderStatus.COOKING);
+        testItem1.setStatus(OrderItemStatus.COOKING);
+        testItem1.setQuantity(5);
+
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
+        when(orderItemRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(testItem1));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> {
+            OrderItem saved = invocation.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(999L);
+            }
+            return saved;
+        });
+
+        OrderItemResponse response = kitchenService.updateOrderItemStatus(10L, 101L,
+                new UpdateOrderItemStatusRequest(OrderItemStatus.READY, 3));
+
+        assertThat(response.getId()).isEqualTo(999L);
+        assertThat(response.getStatus()).isEqualTo(OrderItemStatus.READY);
+        assertThat(response.getQuantity()).isEqualTo(3);
+        assertThat(testItem1.getStatus()).isEqualTo(OrderItemStatus.COOKING);
+        assertThat(testItem1.getQuantity()).isEqualTo(2);
+
+        verify(orderEventPublisher).publishDishReady(argThat(i -> i.getId().equals(999L) && i.getQuantity() == 3));
+        verify(printerService).printKitchenReadyTicket(10L, List.of(999L));
+    }
+
+    @Test
+    @DisplayName("updateOrderItemStatus: throws 409 INVALID_READY_QUANTITY when quantity exceeds current COOKING quantity")
+    void shouldThrowWhenPartialReadyQuantityExceedsAvailable() {
+        authenticate(UserRole.KITCHEN_STAFF);
+        testItem1.setStatus(OrderItemStatus.COOKING);
+        testItem1.setQuantity(2);
+
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
+        when(orderItemRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(testItem1));
+
+        assertThatThrownBy(() -> kitchenService.updateOrderItemStatus(10L, 101L,
+                new UpdateOrderItemStatusRequest(OrderItemStatus.READY, 3)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Số lượng báo xong");
+    }
+
+    @Test
+    @DisplayName("rejectCancelRequest: clears PENDING cancel request and publishes CANCEL_REQUEST_REJECTED")
+    void shouldRejectCancelRequest() {
+        authenticate(UserRole.KITCHEN_STAFF);
+        testItem1.setStatus(OrderItemStatus.COOKING);
+        testItem1.setCancelRequestStatus("PENDING");
+        testItem1.setCancelRequestQuantity(2);
+        testItem1.setTerminationReason("Khách đổi món");
+
+        when(orderItemRepository.findOrderIdById(101L)).thenReturn(Optional.of(10L));
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
+        when(orderItemRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(testItem1));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(i -> i.getArgument(0));
+
+        OrderItemResponse response = kitchenService.rejectCancelRequest(101L, "Đã lên chảo nấu dở");
+
+        assertThat(response.getCancelRequestStatus()).isNull();
+        assertThat(testItem1.getTerminationReason()).isNull();
+        verify(orderEventPublisher).publishCancelRequestEvent("CANCEL_REQUEST_REJECTED", testItem1, 2, "Đã lên chảo nấu dở");
+    }
+
+    @Test
+    @DisplayName("updateOrderItemStatus: marking READY auto-rejects PENDING cancel request")
+    void shouldAutoRejectPendingCancelRequestWhenMarkedReady() {
+        authenticate(UserRole.KITCHEN_STAFF);
+        testItem1.setStatus(OrderItemStatus.COOKING);
+        testItem1.setCancelRequestStatus("PENDING");
+        testItem1.setCancelRequestQuantity(1);
+
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(testOrder));
+        when(orderItemRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(testItem1));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(i -> i.getArgument(0));
+        when(orderItemRepository.findByOrderId(10L)).thenReturn(List.of(testItem1));
+
+        OrderItemResponse response = kitchenService.updateOrderItemStatus(10L, 101L,
+                new UpdateOrderItemStatusRequest(OrderItemStatus.READY));
+
+        assertThat(response.getStatus()).isEqualTo(OrderItemStatus.READY);
+        assertThat(response.getCancelRequestStatus()).isNull();
+        verify(orderEventPublisher).publishCancelRequestEvent(
+                "CANCEL_REQUEST_REJECTED", testItem1, 1, "Món đã chế biến xong và ra quầy");
     }
 }

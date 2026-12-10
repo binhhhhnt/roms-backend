@@ -1,6 +1,7 @@
 package com.roms.repository;
 
 import com.roms.entity.Ingredient;
+import com.roms.enums.IngredientType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +32,10 @@ public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
     List<Ingredient> findByIsActiveTrue();
 
     Page<Ingredient> findByIsActive(Boolean isActive, Pageable pageable);
+
+    Page<Ingredient> findByIngredientType(IngredientType ingredientType, Pageable pageable);
+
+    Page<Ingredient> findByIsActiveAndIngredientType(Boolean isActive, IngredientType ingredientType, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM Ingredient i WHERE i.id = :id")
