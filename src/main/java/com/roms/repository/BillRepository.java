@@ -52,8 +52,4 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
                         @Param("fromDateTime") LocalDateTime fromDateTime,
                         @Param("toDateTime") LocalDateTime toDateTime,
                         Pageable pageable);
-
-        @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(bill_code, 15) AS INTEGER)), 0) " +
-                        "FROM bills WHERE bill_code LIKE :datePrefix", nativeQuery = true)
-        int findMaxSequenceForDate(@Param("datePrefix") String datePrefix);
 }

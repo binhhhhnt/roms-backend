@@ -5,6 +5,7 @@ import com.roms.dto.response.MenuItemSellabilityResponse;
 import com.roms.dto.response.MenuItemStatusResponse;
 import com.roms.entity.Ingredient;
 import com.roms.entity.MenuItem;
+import com.roms.entity.OrderItem;
 import com.roms.entity.RecipeItem;
 import com.roms.enums.MenuItemStatus;
 import com.roms.enums.UserRole;
@@ -12,6 +13,7 @@ import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ForbiddenException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.repository.MenuItemRepository;
+import com.roms.repository.OrderItemRepository;
 import com.roms.repository.RecipeItemRepository;
 import com.roms.security.SecurityUtils;
 import com.roms.service.MenuAvailabilityService;
@@ -19,25 +21,51 @@ import com.roms.websocket.StompDestinations;
 import com.roms.websocket.StompEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
 
     private final MenuItemRepository menuItemRepository;
     private final RecipeItemRepository recipeItemRepository;
+    private final OrderItemRepository orderItemRepository;
     private final com.roms.service.MenuContextCacheService menuContextCacheService;
     private final StompEventPublisher stompEventPublisher;
+
+    public MenuAvailabilityServiceImpl(MenuItemRepository menuItemRepository,
+                                       RecipeItemRepository recipeItemRepository,
+                                       com.roms.service.MenuContextCacheService menuContextCacheService,
+                                       StompEventPublisher stompEventPublisher) {
+        this(menuItemRepository, recipeItemRepository, null, menuContextCacheService, stompEventPublisher);
+    }
+
+    @Autowired
+    public MenuAvailabilityServiceImpl(MenuItemRepository menuItemRepository,
+                                       RecipeItemRepository recipeItemRepository,
+                                       OrderItemRepository orderItemRepository,
+                                       com.roms.service.MenuContextCacheService menuContextCacheService,
+                                       StompEventPublisher stompEventPublisher) {
+        this.menuItemRepository = menuItemRepository;
+        this.recipeItemRepository = recipeItemRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.menuContextCacheService = menuContextCacheService;
+        this.stompEventPublisher = stompEventPublisher;
+    }
 
     @Override
     @Transactional
@@ -83,11 +111,40 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
 
         // Invalidate Gemini menu context cache in Redis strictly after commit
         menuContextCacheService.invalidateMenuContext();
-        stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_MENU, Map.of(
-                "type", "MENU_STATUS_CHANGED",
-                "menuItemId", saved.getId(),
-                "status", saved.getStatus().name()
-        ));
+
+        int inFlightQuantity = 0;
+        List<String> affectedTables = Collections.emptyList();
+        if (saved.getStatus() == MenuItemStatus.TEMPORARILY_UNAVAILABLE && orderItemRepository != null) {
+            List<OrderItem> inFlightItems = orderItemRepository.findInFlightByMenuItemIdWithTable(saved.getId());
+            if (inFlightItems != null && !inFlightItems.isEmpty()) {
+                Map<String, Integer> qtyByTable = new LinkedHashMap<>();
+                for (OrderItem oi : inFlightItems) {
+                    int qty = (oi.getQuantity() != null && oi.getQuantity() > 0) ? oi.getQuantity() : 1;
+                    inFlightQuantity += qty;
+                    String tableLabel = (oi.getOrder() != null
+                            && oi.getOrder().getServiceSession() != null
+                            && oi.getOrder().getServiceSession().getTable() != null
+                            && oi.getOrder().getServiceSession().getTable().getTableCode() != null)
+                            ? "Bàn " + oi.getOrder().getServiceSession().getTable().getTableCode()
+                            : (oi.getOrder() != null ? "Đơn #" + oi.getOrder().getId() : "Bàn");
+                    qtyByTable.merge(tableLabel, qty, Integer::sum);
+                }
+                affectedTables = qtyByTable.entrySet().stream()
+                        .map(e -> e.getKey() + " (" + e.getValue() + "x)")
+                        .toList();
+            }
+        }
+
+        Map<String, Object> menuEventPayload = new HashMap<>();
+        menuEventPayload.put("type", "MENU_STATUS_CHANGED");
+        menuEventPayload.put("menuItemId", saved.getId());
+        menuEventPayload.put("menuItemName", saved.getName());
+        menuEventPayload.put("status", saved.getStatus().name());
+        menuEventPayload.put("updatedByRole", currentRole.name());
+        menuEventPayload.put("occurredAt", LocalDateTime.now().toString());
+        menuEventPayload.put("inFlightQuantity", inFlightQuantity);
+        menuEventPayload.put("affectedTables", affectedTables);
+        stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_MENU, menuEventPayload);
 
         return MenuItemStatusResponse.builder()
                 .id(saved.getId())
@@ -106,7 +163,53 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
                 .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found with id: " + id));
 
         List<RecipeItem> recipes = recipeItemRepository.findByMenuItemIdWithIngredient(id);
-        if (recipes.isEmpty()) {
+        return computeSellability(menuItem, recipes, reqQty);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, MenuItemSellabilityResponse> checkSellabilityBatch(Collection<MenuItem> items, int quantity) {
+        int reqQty = quantity < 1 ? 1 : quantity;
+        return checkSellabilityBatchInternal(items, id -> reqQty);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, MenuItemSellabilityResponse> checkSellabilityBatch(
+            Collection<MenuItem> items, Map<Long, Integer> quantitiesByMenuItemId) {
+        return checkSellabilityBatchInternal(items, id -> {
+            Integer q = quantitiesByMenuItemId != null ? quantitiesByMenuItemId.get(id) : null;
+            return (q == null || q < 1) ? 1 : q;
+        });
+    }
+
+    private Map<Long, MenuItemSellabilityResponse> checkSellabilityBatchInternal(
+            Collection<MenuItem> items, ToIntFunction<Long> qtyResolver) {
+        if (items == null || items.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        List<Long> menuItemIds = items.stream()
+                .map(MenuItem::getId)
+                .distinct()
+                .toList();
+
+        Map<Long, List<RecipeItem>> recipesByMenuId = recipeItemRepository
+                .findByMenuItemIdInWithIngredient(menuItemIds)
+                .stream()
+                .collect(Collectors.groupingBy(r -> r.getMenuItem().getId()));
+
+        Map<Long, MenuItemSellabilityResponse> result = new LinkedHashMap<>();
+        for (MenuItem item : items) {
+            int reqQty = qtyResolver.applyAsInt(item.getId());
+            List<RecipeItem> recipes = recipesByMenuId.getOrDefault(item.getId(), Collections.emptyList());
+            result.put(item.getId(), computeSellability(item, recipes, reqQty));
+        }
+        return result;
+    }
+
+    private MenuItemSellabilityResponse computeSellability(MenuItem menuItem, List<RecipeItem> recipes, int reqQty) {
+        if (recipes == null || recipes.isEmpty()) {
             return MenuItemSellabilityResponse.builder()
                     .menuItemId(menuItem.getId())
                     .menuItemName(menuItem.getName())
@@ -200,23 +303,38 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
             return;
         }
 
-        boolean anyUpdated = false;
-        for (Long menuId : affectedMenuIds) {
-            MenuItemSellabilityResponse sellability = checkSellability(menuId, 1);
-            if (!sellability.isSellable() || (sellability.getMaxPossibleQuantity() != null && sellability.getMaxPossibleQuantity() <= 0)) {
-                MenuItem item = menuItemRepository.findById(menuId).orElse(null);
-                if (item != null && item.getStatus() == MenuItemStatus.AVAILABLE) {
-                    item.setStatus(MenuItemStatus.TEMPORARILY_UNAVAILABLE);
-                    menuItemRepository.save(item);
-                    anyUpdated = true;
-                    log.info("Auto-paused menu item id={} ({}) due to insufficient ingredient stock", item.getId(), item.getName());
-                }
+        List<MenuItem> affectedItems = menuItemRepository.findAllById(affectedMenuIds);
+        Map<Long, MenuItemSellabilityResponse> sellabilityMap = checkSellabilityBatch(affectedItems, 1);
+
+        List<MenuItem> toPause = new ArrayList<>();
+        for (MenuItem item : affectedItems) {
+            if (item.getStatus() != MenuItemStatus.AVAILABLE) {
+                continue;
+            }
+            MenuItemSellabilityResponse sellability = sellabilityMap.get(item.getId());
+            if (sellability == null || !sellability.isSellable()
+                    || (sellability.getMaxPossibleQuantity() != null && sellability.getMaxPossibleQuantity() <= 0)) {
+                item.setStatus(MenuItemStatus.TEMPORARILY_UNAVAILABLE);
+                toPause.add(item);
+                log.info("Auto-paused menu item id={} ({}) due to insufficient ingredient stock", item.getId(), item.getName());
             }
         }
 
-        if (anyUpdated) {
+        if (!toPause.isEmpty()) {
+            menuItemRepository.saveAll(toPause);
+            if (menuContextCacheService != null) {
+                menuContextCacheService.invalidateMenuContext();
+            }
+            List<Map<String, Object>> pausedItems = toPause.stream()
+                    .map(item -> Map.<String, Object>of(
+                            "menuItemId", item.getId(),
+                            "menuItemName", item.getName()
+                    ))
+                    .toList();
             stompEventPublisher.publishAfterCommit(StompDestinations.TOPIC_MENU, Map.of(
-                    "type", "MENU_AUTO_PAUSED"
+                    "type", "MENU_AUTO_PAUSED",
+                    "pausedItems", pausedItems,
+                    "occurredAt", LocalDateTime.now().toString()
             ));
         }
     }

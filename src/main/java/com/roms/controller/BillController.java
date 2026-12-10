@@ -2,6 +2,7 @@ package com.roms.controller;
 
 import com.roms.common.ApiResponse;
 import com.roms.dto.request.CheckoutBillRequest;
+import com.roms.dto.request.PrintTargetRequest;
 import com.roms.dto.request.ProformaPrintRequest;
 import com.roms.dto.response.BillPreviewResponse;
 import com.roms.dto.response.BillResponse;
@@ -72,8 +73,13 @@ public class BillController {
 
     @PostMapping("/{id}/print")
     @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
-    public ResponseEntity<ApiResponse<Void>> printBill(@PathVariable Long id) {
-        printerService.printBill(id);
+    public ResponseEntity<ApiResponse<Void>> printBill(
+            @PathVariable Long id,
+            @RequestBody(required = false) PrintTargetRequest request) {
+        printerService.printBill(
+                id,
+                request != null ? request.getPrinterName() : null,
+                request != null ? request.getPaperSize() : null);
         return ResponseEntity.ok(ApiResponse.success("Yêu cầu in hóa đơn đã được gửi tới máy in", null));
     }
 

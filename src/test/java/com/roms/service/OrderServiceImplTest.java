@@ -28,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Set;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -163,8 +165,8 @@ class OrderServiceImplTest {
 
         when(serviceSessionRepository.findById(100L)).thenReturn(Optional.of(session1));
         when(menuItemRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(menuItemPho));
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(List.of(recipePho));
-        when(ingredientRepository.findByIdForUpdate(201L)).thenReturn(Optional.of(beefIngredient));
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(Set.of(1L))).thenReturn(List.of(recipePho));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(201L))).thenReturn(List.of(beefIngredient));
         when(userRepository.findById(10L)).thenReturn(Optional.of(tableUser));
 
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
@@ -278,8 +280,8 @@ class OrderServiceImplTest {
 
         when(serviceSessionRepository.findById(100L)).thenReturn(Optional.of(session1));
         when(menuItemRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(menuItemPho));
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(List.of(recipePho));
-        when(ingredientRepository.findByIdForUpdate(201L)).thenReturn(Optional.of(beefIngredient));
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(Set.of(1L))).thenReturn(List.of(recipePho));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(201L))).thenReturn(List.of(beefIngredient));
 
         CreateOrderRequest request = CreateOrderRequest.builder()
                 .sessionId(100L)
@@ -412,6 +414,7 @@ class OrderServiceImplTest {
 
         beefIngredient.setCurrentStock(BigDecimal.valueOf(9.850));
 
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
         when(userRepository.findById(10L)).thenReturn(Optional.of(tableUser));
         when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -466,6 +469,7 @@ class OrderServiceImplTest {
                 .orderItem(item)
                 .build();
 
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
         when(userRepository.findById(10L)).thenReturn(Optional.of(tableUser));
         when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -534,6 +538,7 @@ class OrderServiceImplTest {
                 .status(OrderItemStatus.COOKING)
                 .build();
 
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> orderService.cancelOrderItem(901L, 801L, new CancelOrderItemRequest("Lý do")))
@@ -560,6 +565,7 @@ class OrderServiceImplTest {
                 .status(OrderItemStatus.COMPLETED)
                 .build();
 
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> orderService.cancelOrderItem(901L, 801L, new CancelOrderItemRequest("Lý do")))
@@ -625,6 +631,7 @@ class OrderServiceImplTest {
                 .status(OrderItemStatus.PENDING)
                 .build();
 
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> orderService.cancelOrderItem(901L, 801L, new CancelOrderItemRequest("Lý do")))
@@ -746,22 +753,22 @@ class OrderServiceImplTest {
                 .build();
 
         when(serviceSessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(session1));
-        when(billRepository.existsByServiceSessionId(100L)).thenReturn(false);
         when(orderItemRepository.findAllByIdInForUpdate(List.of(801L))).thenReturn(List.of(item));
         when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(recipe));
         when(ingredientRepository.findAllByIdInForUpdate(List.of(501L))).thenReturn(List.of(beerCan));
         when(userRepository.findById(any())).thenReturn(Optional.of(User.builder().id(2L).username("waiter1").build()));
-        when(orderItemRepository.findDirectSaleItemsBySessionId(100L)).thenReturn(List.of(item));
+        when(orderItemRepository.findReturnableCompletedItemsBySessionId(100L)).thenReturn(List.of(item));
         when(serviceSessionRepository.existsById(100L)).thenReturn(true);
 
         var returnReq = com.roms.dto.request.ReturnOrderItemsRequest.builder()
-                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(801L, 3)))
+                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(801L, 3, "Khách không dùng hết")))
                 .build();
 
         var result = orderService.returnSessionDirectSaleItems(100L, returnReq);
 
         assertThat(result).hasSize(1);
         assertThat(item.getReturnedQuantity()).isEqualTo(3);
+        assertThat(item.getReturnReason()).isEqualTo("Khách không dùng hết");
         assertThat(beerCan.getCurrentStock()).isEqualByComparingTo(new BigDecimal("23.000")); // 20 + 3
 
         verify(stockMovementRepository).saveAll(argThat(movements -> {
@@ -774,7 +781,7 @@ class OrderServiceImplTest {
     }
 
     @Test
-    @DisplayName("returnSessionDirectSaleItems: throws error when return quantity exceeds ordered quantity")
+    @DisplayName("returnSessionDirectSaleItems: throws error when return quantity exceeds unbilled quantity")
     void returnSessionDirectSaleItems_ExceedsQuantity_ThrowsException() {
         authenticate(UserRole.SERVICE_STAFF, null);
 
@@ -800,21 +807,20 @@ class OrderServiceImplTest {
                 .build();
 
         when(serviceSessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(session1));
-        when(billRepository.existsByServiceSessionId(100L)).thenReturn(false);
         when(orderItemRepository.findAllByIdInForUpdate(List.of(801L))).thenReturn(List.of(item));
 
         var returnReq = com.roms.dto.request.ReturnOrderItemsRequest.builder()
-                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(801L, 11))) // 11 > 10
+                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(801L, 11, "Trả dư"))) // 11 > 10
                 .build();
 
         assertThatThrownBy(() -> orderService.returnSessionDirectSaleItems(100L, returnReq))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("must be between 0 and ordered quantity");
+                .hasMessageContaining("unbilled quantity (10)");
     }
 
     @Test
-    @DisplayName("returnSessionDirectSaleItems: throws error when item is not direct-sale")
-    void returnSessionDirectSaleItems_NotDirectSale_ThrowsException() {
+    @DisplayName("returnSessionDirectSaleItems: cooked item with reason updates returnedQuantity without restoring stock")
+    void returnSessionDirectSaleItems_CookedItemWithReason_DoesNotRestoreStock() {
         authenticate(UserRole.SERVICE_STAFF, null);
 
         MenuItem cookedDish = MenuItem.builder()
@@ -839,15 +845,245 @@ class OrderServiceImplTest {
                 .build();
 
         when(serviceSessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(session1));
-        when(billRepository.existsByServiceSessionId(100L)).thenReturn(false);
         when(orderItemRepository.findAllByIdInForUpdate(List.of(802L))).thenReturn(List.of(item));
+        when(userRepository.findById(any())).thenReturn(Optional.of(User.builder().id(2L).username("waiter1").build()));
+        when(orderItemRepository.findReturnableCompletedItemsBySessionId(100L)).thenReturn(List.of(item));
+        when(serviceSessionRepository.existsById(100L)).thenReturn(true);
 
         var returnReq = com.roms.dto.request.ReturnOrderItemsRequest.builder()
-                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(802L, 1)))
+                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(802L, 1, "Món quá mặn")))
+                .build();
+
+        var result = orderService.returnSessionDirectSaleItems(100L, returnReq);
+
+        assertThat(result).hasSize(1);
+        assertThat(item.getReturnedQuantity()).isEqualTo(1);
+        assertThat(item.getReturnReason()).isEqualTo("Món quá mặn");
+        verify(recipeItemRepository, never()).findByMenuItemIdInWithIngredient(anyCollection());
+        verify(stockMovementRepository, never()).saveAll(anyCollection());
+    }
+
+    @Test
+    @DisplayName("returnSessionDirectSaleItems: throws 409 RETURN_REASON_REQUIRED when reason is missing")
+    void returnSessionDirectSaleItems_MissingReason_ThrowsException() {
+        authenticate(UserRole.SERVICE_STAFF, null);
+
+        MenuItem beer = MenuItem.builder()
+                .id(101L)
+                .name("Bia Heineken lon")
+                .isDirectSale(true)
+                .build();
+
+        Order order = Order.builder()
+                .id(901L)
+                .serviceSession(session1)
+                .status(OrderStatus.COMPLETED)
+                .build();
+
+        OrderItem item = OrderItem.builder()
+                .id(801L)
+                .order(order)
+                .menuItem(beer)
+                .quantity(5)
+                .returnedQuantity(0)
+                .status(OrderItemStatus.COMPLETED)
+                .build();
+
+        when(serviceSessionRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(session1));
+        when(orderItemRepository.findAllByIdInForUpdate(List.of(801L))).thenReturn(List.of(item));
+
+        var returnReq = com.roms.dto.request.ReturnOrderItemsRequest.builder()
+                .items(List.of(new com.roms.dto.request.ReturnOrderItemsRequest.ItemReturnDto(801L, 1, "  ")))
                 .build();
 
         assertThatThrownBy(() -> orderService.returnSessionDirectSaleItems(100L, returnReq))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("is not a direct-sale item and cannot be returned");
+                .hasMessageContaining("lý do trả lại");
+    }
+
+    @Test
+    @DisplayName("approveCookingCancelItem: cancels COOKING item with PENDING request, restores stock, and cancels COOKING parent order")
+    void shouldApproveCookingCancelItemAndCancelParentOrder() {
+        authenticate(UserRole.SERVICE_STAFF, null);
+
+        Order order = Order.builder()
+                .id(901L)
+                .serviceSession(session1)
+                .status(OrderStatus.COOKING)
+                .build();
+
+        User staffUser = User.builder().id(10L).username("staff").role(UserRole.SERVICE_STAFF).build();
+        OrderItem item = OrderItem.builder()
+                .id(801L)
+                .order(order)
+                .menuItem(menuItemPho)
+                .quantity(2)
+                .unitPrice(BigDecimal.valueOf(65000))
+                .status(OrderItemStatus.COOKING)
+                .cancelRequestStatus("PENDING")
+                .cancelRequestQuantity(2)
+                .terminationReason("Bếp báo hết nguyên liệu đột xuất")
+                .terminatedBy(staffUser)
+                .build();
+
+        StockMovement consumption = StockMovement.builder()
+                .id(301L)
+                .ingredient(beefIngredient)
+                .movementType(StockMovementType.ORDER_CONSUMPTION)
+                .quantityChange(BigDecimal.valueOf(-0.300))
+                .orderItem(item)
+                .build();
+
+        beefIngredient.setCurrentStock(BigDecimal.valueOf(9.700));
+
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stockMovementRepository.findByOrderItemId(801L)).thenReturn(List.of(consumption));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(201L))).thenReturn(List.of(beefIngredient));
+        when(orderItemRepository.findByOrderId(901L)).thenReturn(List.of(item));
+
+        OrderItemResponse response = orderService.approveCookingCancelItem(901L, 801L, staffUser);
+
+        assertThat(response.getStatus()).isEqualTo(OrderItemStatus.CANCELLED);
+        assertThat(response.getCancelRequestStatus()).isNull();
+        assertThat(beefIngredient.getCurrentStock()).isEqualByComparingTo(BigDecimal.valueOf(10.000));
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        verify(orderEventPublisher).publishOrderStatusChanged(order, OrderStatus.COOKING, OrderStatus.CANCELLED);
+        verify(orderEventPublisher).publishOrderItemStatusChanged(item, OrderItemStatus.COOKING, OrderItemStatus.CANCELLED);
+        verify(orderEventPublisher).publishCancelRequestEvent("CANCEL_REQUEST_APPROVED", item, 2, "Bếp báo hết nguyên liệu đột xuất");
+    }
+
+    @Test
+    @DisplayName("approveCookingCancelItem: completes parent order when other items are COMPLETED")
+    void shouldCompleteParentOrderWhenRemainingItemsAreCompleted() {
+        authenticate(UserRole.SERVICE_STAFF, null);
+
+        Order order = Order.builder()
+                .id(901L)
+                .serviceSession(session1)
+                .status(OrderStatus.COOKING)
+                .build();
+
+        OrderItem completedItem = OrderItem.builder()
+                .id(800L)
+                .order(order)
+                .menuItem(menuItemPho)
+                .quantity(1)
+                .status(OrderItemStatus.COMPLETED)
+                .build();
+
+        User staffUser = User.builder().id(10L).username("staff").role(UserRole.SERVICE_STAFF).build();
+        OrderItem cookingItem = OrderItem.builder()
+                .id(801L)
+                .order(order)
+                .menuItem(menuItemPho)
+                .quantity(1)
+                .unitPrice(BigDecimal.valueOf(65000))
+                .status(OrderItemStatus.COOKING)
+                .cancelRequestStatus("PENDING")
+                .cancelRequestQuantity(1)
+                .terminationReason("Bếp báo hết")
+                .terminatedBy(staffUser)
+                .build();
+
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(cookingItem));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stockMovementRepository.findByOrderItemId(801L)).thenReturn(Collections.emptyList());
+        when(orderItemRepository.findByOrderId(901L)).thenReturn(List.of(completedItem, cookingItem));
+
+        orderService.approveCookingCancelItem(901L, 801L, staffUser);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.COMPLETED);
+        verify(orderEventPublisher).publishOrderStatusChanged(order, OrderStatus.COOKING, OrderStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("requestCancelCookingItem: sets PENDING cancel request and requires reason")
+    void shouldRequestCancelCookingItemAndRequireReason() {
+        authenticate(UserRole.SERVICE_STAFF, null);
+
+        Order order = Order.builder()
+                .id(901L)
+                .serviceSession(session1)
+                .status(OrderStatus.COOKING)
+                .build();
+
+        OrderItem item = OrderItem.builder()
+                .id(801L)
+                .order(order)
+                .menuItem(menuItemPho)
+                .quantity(3)
+                .status(OrderItemStatus.COOKING)
+                .build();
+
+        User staffUser = User.builder().id(10L).username("staff").role(UserRole.SERVICE_STAFF).build();
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(item));
+
+        assertThatThrownBy(() -> orderService.requestCancelCookingItem(901L, 801L, new CancelOrderItemRequest("   ")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("lý do hủy");
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(staffUser));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderItemResponse resp = orderService.requestCancelCookingItem(
+                901L, 801L, new CancelOrderItemRequest("Khách đổi món", 2));
+
+        assertThat(resp.getCancelRequestStatus()).isEqualTo("PENDING");
+        assertThat(resp.getCancelRequestQuantity()).isEqualTo(2);
+        verify(orderEventPublisher).publishCancelRequestEvent("CANCEL_REQUEST_CREATED", item, 2, "Khách đổi món");
+    }
+
+    @Test
+    @DisplayName("approveCookingCancelItem: restores exact proportional stock for remaining COOKING item after partial READY split")
+    void shouldRestoreExactStockAfterPartialReadySplit() {
+        authenticate(UserRole.SERVICE_STAFF, null);
+
+        Order order = Order.builder()
+                .id(901L)
+                .serviceSession(session1)
+                .status(OrderStatus.COOKING)
+                .build();
+
+        User staffUser = User.builder().id(10L).username("staff").role(UserRole.SERVICE_STAFF).build();
+        // Originally 5 portions (-0.750 kg). 3 portions were split to READY, leaving 2 portions in COOKING.
+        OrderItem remainingCooking = OrderItem.builder()
+                .id(801L)
+                .order(order)
+                .menuItem(menuItemPho)
+                .quantity(2)
+                .unitPrice(BigDecimal.valueOf(65000))
+                .status(OrderItemStatus.COOKING)
+                .cancelRequestStatus("PENDING")
+                .cancelRequestQuantity(2)
+                .terminationReason("Hết thịt bò")
+                .terminatedBy(staffUser)
+                .build();
+
+        StockMovement originalConsumption = StockMovement.builder()
+                .id(301L)
+                .ingredient(beefIngredient)
+                .movementType(StockMovementType.ORDER_CONSUMPTION)
+                .quantityChange(BigDecimal.valueOf(-0.750))
+                .orderItem(remainingCooking)
+                .build();
+
+        beefIngredient.setCurrentStock(BigDecimal.valueOf(9.250));
+
+        when(orderRepository.findByIdForUpdate(901L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByIdForUpdate(801L)).thenReturn(Optional.of(remainingCooking));
+        when(orderItemRepository.save(any(OrderItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stockMovementRepository.findByOrderItemId(801L)).thenReturn(List.of(originalConsumption));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(201L))).thenReturn(List.of(beefIngredient));
+        when(orderItemRepository.sumUncancelledSplitQuantity(801L)).thenReturn(3);
+        when(orderItemRepository.findByOrderId(901L)).thenReturn(List.of(remainingCooking));
+
+        orderService.approveCookingCancelItem(901L, 801L, staffUser);
+
+        // Must restore only 2/5 of 0.750 = 0.300 kg (9.250 + 0.300 = 9.550)
+        assertThat(beefIngredient.getCurrentStock()).isEqualByComparingTo(BigDecimal.valueOf(9.550));
     }
 }

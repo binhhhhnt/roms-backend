@@ -62,38 +62,6 @@ public class RestaurantSettingResponse {
         return printKitchenOrderTicket;
     }
 
-    @JsonProperty("bill_printer_name")
-    private String billPrinterName;
-
-    @JsonProperty("billPrinterName")
-    public String getBillPrinterNameCamel() {
-        return billPrinterName;
-    }
-
-    @JsonProperty("bill_paper_size")
-    private String billPaperSize;
-
-    @JsonProperty("billPaperSize")
-    public String getBillPaperSizeCamel() {
-        return billPaperSize;
-    }
-
-    @JsonProperty("ready_ticket_printer_name")
-    private String readyTicketPrinterName;
-
-    @JsonProperty("readyTicketPrinterName")
-    public String getReadyTicketPrinterNameCamel() {
-        return readyTicketPrinterName;
-    }
-
-    @JsonProperty("ready_ticket_paper_size")
-    private String readyTicketPaperSize;
-
-    @JsonProperty("readyTicketPaperSize")
-    public String getReadyTicketPaperSizeCamel() {
-        return readyTicketPaperSize;
-    }
-
     @JsonProperty("qr_ordering_enabled")
     private Boolean qrOrderingEnabled;
 

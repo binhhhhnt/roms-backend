@@ -16,6 +16,7 @@ import com.roms.exception.UnauthorizedException;
 import com.roms.repository.*;
 import com.roms.security.SecurityUtils;
 import com.roms.security.UserPrincipal;
+import com.roms.service.BillCodeGenerator;
 import com.roms.service.BillService;
 import com.roms.service.RestaurantSettingService;
 import com.roms.websocket.StompDestinations;
@@ -31,7 +32,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -51,12 +51,14 @@ public class BillServiceImpl implements BillService {
         private final UserRepository userRepository;
         private final RestaurantSettingService restaurantSettingService;
         private final StompEventPublisher stompEventPublisher;
+        private final BillCodeGenerator billCodeGenerator;
 
         @Override
         @Transactional(readOnly = true)
         public BillPreviewResponse getBillPreview(Long sessionId) {
                 ServiceSession session = sessionRepository.findByIdWithDetails(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -192,12 +194,14 @@ public class BillServiceImpl implements BillService {
 
                 User createdByUser = userRepository.findById(principal.getId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "USER_NOT_FOUND",
                                                 "User not found with id: " + principal.getId()));
 
                 // Pessimistic write lock on service session to prevent double-checkout race
                 // conditions
                 ServiceSession session = sessionRepository.findByIdForUpdate(sessionId)
                                 .orElseThrow(() -> new ResourceNotFoundException(
+                                                "SERVICE_SESSION_NOT_FOUND",
                                                 "Service session not found with id: " + sessionId));
 
                 if (session.getStatus() != ServiceSessionStatus.ACTIVE) {
@@ -366,10 +370,8 @@ public class BillServiceImpl implements BillService {
                                         "PAYMENT_AMOUNT_MISMATCH");
                 }
 
-                // Generate atomic unique bill_code: BILL-YYYYMMDD-XXXX
-                String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-                int nextSeq = billRepository.findMaxSequenceForDate("BILL-" + dateStr + "-%") + 1;
-                String billCode = String.format("BILL-%s-%04d", dateStr, nextSeq);
+                // Generate atomic unique bill_code: B-YYYYMMDD-XXXX
+                String billCode = billCodeGenerator.nextBillCode();
 
                 // Build Bill
                 String combinedTableCode = resolveCombinedTableCode(session);

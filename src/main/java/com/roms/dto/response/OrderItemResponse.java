@@ -1,6 +1,7 @@
 package com.roms.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.roms.enums.MenuItemStatus;
 import com.roms.enums.OrderItemStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,6 +20,7 @@ public class OrderItemResponse {
     private Long id;
     private Long menuItemId;
     private String menuItemName;
+    private MenuItemStatus menuItemStatus;
     private Long stationId;
     private String stationName;
     private Integer quantity;
@@ -42,5 +44,8 @@ public class OrderItemResponse {
     private LocalDateTime terminatedAt;
     private Long returnedById;
     private String returnedByName;
+    private String returnReason;
+    private String cancelRequestStatus;
+    private Integer cancelRequestQuantity;
     private LocalDateTime createdAt;
 }

@@ -43,6 +43,8 @@ public class KitchenServiceImpl implements KitchenService {
     private final OrderItemRepository orderItemRepository;
     private final OrderEventPublisher orderEventPublisher;
     private final com.roms.service.PrinterService printerService;
+    private final com.roms.service.OrderService orderService;
+    private final com.roms.repository.UserRepository userRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -110,34 +112,6 @@ public class KitchenServiceImpl implements KitchenService {
                 .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
 
         return mapToKitchenOrderResponse(order);
-    }
-
-    @Override
-    @Transactional
-    public KitchenOrderResponse acceptOrder(Long id) {
-        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
-                .orElseThrow(() -> new ForbiddenException("Authentication required"));
-
-        UserRole role = currentUser.getRole();
-        if (role != UserRole.KITCHEN_STAFF && role != UserRole.OWNER) {
-            throw new ForbiddenException("Only KITCHEN_STAFF or OWNER can accept orders");
-        }
-
-        Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + id));
-        refreshEntity(order);
-
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new BusinessRuleException("INVALID_ORDER_STATUS",
-                    "Only PENDING orders can be accepted into COOKING state. Current status: " + order.getStatus());
-        }
-
-        order.setStatus(OrderStatus.COOKING);
-        Order updatedOrder = orderRepository.save(order);
-
-        orderEventPublisher.publishOrderStatusChanged(updatedOrder, OrderStatus.PENDING, OrderStatus.COOKING);
-
-        return mapToKitchenOrderResponse(updatedOrder);
     }
 
     @Override
@@ -212,8 +186,21 @@ public class KitchenServiceImpl implements KitchenService {
         List<Long> readiedItemIds = new java.util.ArrayList<>();
         for (OrderItem item : items) {
             if (item.getStatus() == OrderItemStatus.COOKING) {
+                Integer pendingCancelQty = "PENDING".equals(item.getCancelRequestStatus())
+                        ? item.getCancelRequestQuantity() : null;
+                if (pendingCancelQty != null) {
+                    item.setCancelRequestStatus(null);
+                    item.setCancelRequestQuantity(null);
+                    item.setTerminationReason(null);
+                    item.setTerminatedBy(null);
+                    item.setTerminatedAt(null);
+                }
                 item.setStatus(OrderItemStatus.READY);
                 OrderItem savedItem = orderItemRepository.save(item);
+                if (pendingCancelQty != null) {
+                    orderEventPublisher.publishCancelRequestEvent(
+                            "CANCEL_REQUEST_REJECTED", savedItem, pendingCancelQty, "Món đã chế biến xong và ra quầy");
+                }
                 orderEventPublisher.publishOrderItemStatusChanged(savedItem, OrderItemStatus.COOKING, OrderItemStatus.READY);
                 orderEventPublisher.publishDishReady(savedItem);
                 readiedItemIds.add(savedItem.getId());
@@ -260,10 +247,84 @@ public class KitchenServiceImpl implements KitchenService {
         // Validate state transitions & role permissions
         validateItemTransition(role, currentStatus, targetStatus);
 
+        int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
+        Integer requestedQty = request.getQuantity();
+        if (requestedQty != null) {
+            if (currentStatus != OrderItemStatus.COOKING || targetStatus != OrderItemStatus.READY) {
+                throw new BusinessRuleException("INVALID_READY_QUANTITY",
+                        "Chỉ có thể tách số lượng khi báo xong món đang chế biến");
+            }
+            if (requestedQty < 1 || requestedQty > currentQty) {
+                throw new BusinessRuleException("INVALID_READY_QUANTITY",
+                        "Số lượng báo xong phải từ 1 đến " + currentQty);
+            }
+        }
+
+        Order parentOrder = item.getOrder();
+
+        if (requestedQty != null && requestedQty < currentQty) {
+            int remainingQty = currentQty - requestedQty;
+            Integer autoRejectedQty = null;
+            if ("PENDING".equals(item.getCancelRequestStatus())) {
+                int reqCancelQty = item.getCancelRequestQuantity() != null ? item.getCancelRequestQuantity() : currentQty;
+                if (remainingQty < reqCancelQty) {
+                    autoRejectedQty = reqCancelQty;
+                    item.setCancelRequestStatus(null);
+                    item.setCancelRequestQuantity(null);
+                    item.setTerminationReason(null);
+                    item.setTerminatedBy(null);
+                    item.setTerminatedAt(null);
+                }
+            }
+            item.setQuantity(remainingQty);
+            orderItemRepository.save(item);
+
+            OrderItem rootItem = item.getSplitFromItem() != null ? item.getSplitFromItem() : item;
+            OrderItem splitReadyItem = OrderItem.builder()
+                    .order(parentOrder)
+                    .menuItem(item.getMenuItem())
+                    .station(item.getStation())
+                    .splitFromItem(rootItem)
+                    .quantity(requestedQty)
+                    .unitPrice(item.getUnitPrice())
+                    .taxRate(item.getTaxRate())
+                    .isVatInclusive(item.getIsVatInclusive())
+                    .note(item.getNote())
+                    .status(OrderItemStatus.READY)
+                    .build();
+            OrderItem savedReadyItem = orderItemRepository.save(splitReadyItem);
+
+            if (autoRejectedQty != null) {
+                orderEventPublisher.publishCancelRequestEvent(
+                        "CANCEL_REQUEST_REJECTED", item, autoRejectedQty, "Món đã ra quầy một phần");
+            }
+            orderEventPublisher.publishOrderItemStatusChanged(savedReadyItem, OrderItemStatus.COOKING, OrderItemStatus.READY);
+            orderEventPublisher.publishDishReady(savedReadyItem);
+            try {
+                printerService.printKitchenReadyTicket(parentOrder.getId(), List.of(savedReadyItem.getId()));
+            } catch (Exception e) {
+                log.warn("Failed to trigger kitchen ready ticket print for split item {}: {}", savedReadyItem.getId(), e.getMessage());
+            }
+            return mapToOrderItemResponse(savedReadyItem);
+        }
+
+        Integer autoRejectedQty = null;
+        if (targetStatus == OrderItemStatus.READY && "PENDING".equals(item.getCancelRequestStatus())) {
+            autoRejectedQty = item.getCancelRequestQuantity() != null ? item.getCancelRequestQuantity() : currentQty;
+            item.setCancelRequestStatus(null);
+            item.setCancelRequestQuantity(null);
+            item.setTerminationReason(null);
+            item.setTerminatedBy(null);
+            item.setTerminatedAt(null);
+        }
+
         item.setStatus(targetStatus);
         OrderItem savedItem = orderItemRepository.save(item);
 
-        Order parentOrder = item.getOrder();
+        if (autoRejectedQty != null) {
+            orderEventPublisher.publishCancelRequestEvent(
+                    "CANCEL_REQUEST_REJECTED", savedItem, autoRejectedQty, "Món đã chế biến xong và ra quầy");
+        }
 
         // Publish STOMP event for item status transition
         orderEventPublisher.publishOrderItemStatusChanged(savedItem, currentStatus, targetStatus);
@@ -312,6 +373,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public void printReadyTicket(Long orderId, List<Long> stationIds) {
+        printReadyTicket(orderId, stationIds, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printReadyTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -328,19 +395,25 @@ public class KitchenServiceImpl implements KitchenService {
                 .map(OrderItem::getId)
                 .toList();
         if (!readyIds.isEmpty()) {
-            printerService.printKitchenReadyTicket(order.getId(), readyIds);
+            printerService.printKitchenReadyTicket(order.getId(), readyIds, printerName, paperSize);
         }
     }
 
     @Override
     @Transactional(readOnly = true)
     public void printOrderTicket(Long orderId) {
-        printOrderTicket(orderId, null);
+        printOrderTicket(orderId, null, null, null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public void printOrderTicket(Long orderId, List<Long> stationIds) {
+        printOrderTicket(orderId, stationIds, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printOrderTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -357,7 +430,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .map(OrderItem::getId)
                 .toList();
         if (!itemIds.isEmpty()) {
-            printerService.printKitchenOrderTicket(order.getId(), itemIds);
+            printerService.printKitchenOrderTicket(order.getId(), itemIds, printerName, paperSize);
         }
     }
 
@@ -449,6 +522,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .id(item.getId())
                 .menuItemId(item.getMenuItem() != null ? item.getMenuItem().getId() : null)
                 .menuItemName(item.getMenuItem() != null ? item.getMenuItem().getName() : null)
+                .menuItemStatus(item.getMenuItem() != null ? item.getMenuItem().getStatus() : null)
                 .stationId(item.getStation() != null ? item.getStation().getId() : null)
                 .stationName(item.getStation() != null ? item.getStation().getName() : null)
                 .quantity(item.getQuantity())
@@ -461,7 +535,110 @@ public class KitchenServiceImpl implements KitchenService {
                 .terminationReason(item.getTerminationReason())
                 .terminatedById(item.getTerminatedBy() != null ? item.getTerminatedBy().getId() : null)
                 .terminatedAt(item.getTerminatedAt())
+                .cancelRequestStatus(item.getCancelRequestStatus())
+                .cancelRequestQuantity(item.getCancelRequestQuantity())
                 .createdAt(item.getCreatedAt())
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.roms.dto.response.KitchenCancelRequestResponse> getPendingCancelRequests(List<Long> stationIds) {
+        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+        UserRole role = currentUser.getRole();
+        if (role != UserRole.KITCHEN_STAFF && role != UserRole.OWNER) {
+            throw new ForbiddenException("Only KITCHEN_STAFF or OWNER can view cancel requests");
+        }
+
+        List<Long> normalizedStationIds = normalizeStationIds(stationIds);
+        List<OrderItem> pendingItems = normalizedStationIds == null
+                ? orderItemRepository.findPendingCancelRequestsWithDetails()
+                : orderItemRepository.findPendingCancelRequestsByStationIdsWithDetails(normalizedStationIds);
+
+        return pendingItems.stream()
+                .map(oi -> {
+                    Order o = oi.getOrder();
+                    Long tableId = (o != null && o.getServiceSession() != null && o.getServiceSession().getTable() != null)
+                            ? o.getServiceSession().getTable().getId() : null;
+                    String tableCode = (o != null && o.getServiceSession() != null && o.getServiceSession().getTable() != null)
+                            ? o.getServiceSession().getTable().getTableCode() : null;
+                    return com.roms.dto.response.KitchenCancelRequestResponse.builder()
+                            .orderItemId(oi.getId())
+                            .orderId(o != null ? o.getId() : null)
+                            .tableId(tableId)
+                            .tableCode(tableCode)
+                            .menuItemId(oi.getMenuItem() != null ? oi.getMenuItem().getId() : null)
+                            .menuItemName(oi.getMenuItem() != null ? oi.getMenuItem().getName() : null)
+                            .stationId(oi.getStation() != null ? oi.getStation().getId() : null)
+                            .stationName(oi.getStation() != null ? oi.getStation().getName() : null)
+                            .currentQuantity(oi.getQuantity())
+                            .cancelRequestQuantity(oi.getCancelRequestQuantity())
+                            .reason(oi.getTerminationReason())
+                            .requestedByName(oi.getTerminatedBy() != null ? oi.getTerminatedBy().getFullName() : null)
+                            .requestedAt(oi.getTerminatedAt())
+                            .build();
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public OrderItemResponse approveCancelRequest(Long itemId) {
+        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+        UserRole role = currentUser.getRole();
+        if (role != UserRole.KITCHEN_STAFF && role != UserRole.OWNER) {
+            throw new ForbiddenException("Only KITCHEN_STAFF or OWNER can approve cancel requests");
+        }
+
+        Long orderId = orderItemRepository.findOrderIdById(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
+        com.roms.entity.User approver = (userRepository != null)
+                ? userRepository.findById(currentUser.getId()).orElse(null)
+                : null;
+        return orderService.approveCookingCancelItem(orderId, itemId, approver);
+    }
+
+    @Override
+    @Transactional
+    public OrderItemResponse rejectCancelRequest(Long itemId, String reason) {
+        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+        UserRole role = currentUser.getRole();
+        if (role != UserRole.KITCHEN_STAFF && role != UserRole.OWNER) {
+            throw new ForbiddenException("Only KITCHEN_STAFF or OWNER can reject cancel requests");
+        }
+
+        Long orderId = orderItemRepository.findOrderIdById(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
+
+        orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found with id: " + orderId));
+        OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("ORDER_ITEM_NOT_FOUND", "Order item not found with id: " + itemId));
+        refreshEntity(item);
+
+        if (!"PENDING".equals(item.getCancelRequestStatus())) {
+            throw new BusinessRuleException("CANCEL_REQUEST_NOT_PENDING",
+                    "Yêu cầu hủy món này đã được xử lý trước đó");
+        }
+
+        int requestedQty = item.getCancelRequestQuantity() != null
+                ? item.getCancelRequestQuantity()
+                : (item.getQuantity() != null ? item.getQuantity() : 1);
+        String finalReason = (reason != null && !reason.trim().isEmpty())
+                ? reason.trim()
+                : "Bếp đang chế biến / không thể hủy";
+
+        item.setCancelRequestStatus(null);
+        item.setCancelRequestQuantity(null);
+        item.setTerminationReason(null);
+        item.setTerminatedBy(null);
+        item.setTerminatedAt(null);
+        OrderItem saved = orderItemRepository.save(item);
+
+        orderEventPublisher.publishCancelRequestEvent("CANCEL_REQUEST_REJECTED", saved, requestedQty, finalReason);
+        return mapToOrderItemResponse(saved);
     }
 }

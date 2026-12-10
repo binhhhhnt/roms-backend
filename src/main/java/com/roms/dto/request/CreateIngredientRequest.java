@@ -1,5 +1,6 @@
 package com.roms.dto.request;
 
+import com.roms.enums.IngredientType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -28,4 +29,9 @@ public class CreateIngredientRequest {
 
     @DecimalMin(value = "0", message = "Minimum stock must be >= 0")
     private BigDecimal minimumStock;
+
+    private IngredientType ingredientType;
+
+    @DecimalMin(value = "0.001", message = "Expected yield must be > 0")
+    private BigDecimal expectedYield;
 }

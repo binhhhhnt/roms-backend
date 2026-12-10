@@ -14,4 +14,6 @@ public class ProformaPrintRequest {
     private BigDecimal discountAmount;
     private BigDecimal surchargeAmount;
     private String surchargeNote;
+    private String printerName;
+    private String paperSize;
 }

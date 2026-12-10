@@ -3,6 +3,7 @@ package com.roms.mapper;
 import com.roms.dto.request.CreateIngredientRequest;
 import com.roms.dto.response.IngredientResponse;
 import com.roms.entity.Ingredient;
+import com.roms.enums.IngredientType;
 import com.roms.enums.StockStatus;
 import org.springframework.stereotype.Component;
 
@@ -12,9 +13,14 @@ import java.math.BigDecimal;
 public class IngredientMapper {
 
     public Ingredient toEntity(CreateIngredientRequest request) {
+        IngredientType type = request.getIngredientType() != null
+                ? request.getIngredientType()
+                : IngredientType.RAW;
         return Ingredient.builder()
                 .name(request.getName().trim())
                 .unit(request.getUnit().trim())
+                .ingredientType(type)
+                .expectedYield(type == IngredientType.PREPARATION ? request.getExpectedYield() : null)
                 .currentStock(BigDecimal.ZERO)
                 .minimumStock(request.getMinimumStock())
                 .isActive(true)
@@ -30,6 +36,8 @@ public class IngredientMapper {
                 .id(ingredient.getId())
                 .name(ingredient.getName())
                 .unit(ingredient.getUnit())
+                .ingredientType(ingredient.getIngredientType() != null ? ingredient.getIngredientType() : IngredientType.RAW)
+                .expectedYield(ingredient.getExpectedYield())
                 .currentStock(ingredient.getCurrentStock())
                 .minimumStock(ingredient.getMinimumStock())
                 .isActive(ingredient.getIsActive())

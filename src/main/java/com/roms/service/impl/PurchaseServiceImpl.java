@@ -9,6 +9,7 @@ import com.roms.entity.Ingredient;
 import com.roms.entity.Purchase;
 import com.roms.entity.PurchaseItem;
 import com.roms.entity.User;
+import com.roms.enums.IngredientType;
 import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.mapper.PurchaseMapper;
@@ -106,6 +107,11 @@ public class PurchaseServiceImpl implements PurchaseService {
             if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
                 throw new BusinessRuleException("INGREDIENT_INACTIVE",
                         "Nguyên liệu đã ngưng sử dụng, không thể nhập kho: " + ingredient.getName());
+            }
+
+            if (ingredient.getIngredientType() == IngredientType.PREPARATION) {
+                throw new BusinessRuleException("PREPARATION_CANNOT_BE_PURCHASED",
+                        "Bán thành phẩm không thể nhập mua trực tiếp, vui lòng dùng mẻ chế biến: " + ingredient.getName());
             }
 
             BigDecimal subtotal = itemReq.getQuantity().multiply(itemReq.getUnitPrice());

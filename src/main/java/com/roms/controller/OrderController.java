@@ -85,6 +85,16 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success("Order item cancelled successfully", response));
     }
 
+    @PostMapping("/{id}/items/{itemId}/cancel-request")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
+    public ResponseEntity<ApiResponse<OrderItemResponse>> requestCancelCookingItem(
+            @PathVariable("id") Long id,
+            @PathVariable("itemId") Long itemId,
+            @Valid @RequestBody CancelOrderItemRequest request) {
+        OrderItemResponse response = orderService.requestCancelCookingItem(id, itemId, request);
+        return ResponseEntity.ok(ApiResponse.success("Cancel request sent to kitchen", response));
+    }
+
     @PatchMapping("/{id}/items/{itemId}/complete")
     @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderItemResponse>> completeOrderItem(

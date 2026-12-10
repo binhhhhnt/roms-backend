@@ -1,6 +1,7 @@
 package com.roms.service.impl;
 
 import com.roms.entity.Ingredient;
+import com.roms.enums.IngredientType;
 import com.roms.exception.BusinessRuleException;
 import com.roms.repository.IngredientRepository;
 import com.roms.service.IngredientExcelService;
@@ -30,6 +31,7 @@ public class IngredientExcelServiceImpl implements IngredientExcelService {
     private static final String[] HEADERS = {
             "Tên nguyên liệu (*)",
             "Đơn vị tính (*)",
+            "Loại",
             "Tồn kho ban đầu / hiện tại",
             "Định mức tồn tối thiểu"
     };
@@ -91,10 +93,14 @@ public class IngredientExcelServiceImpl implements IngredientExcelService {
             int rowIdx = 1;
             for (Ingredient ing : ingredients) {
                 Row row = sheet.createRow(rowIdx++);
+                String typeLabel = ing.getIngredientType() == IngredientType.PREPARATION
+                        ? "Bán thành phẩm"
+                        : "Nguyên liệu thô";
                 row.createCell(0).setCellValue(ing.getName());
                 row.createCell(1).setCellValue(ing.getUnit());
-                row.createCell(2).setCellValue(ing.getCurrentStock() != null ? ing.getCurrentStock().doubleValue() : 0.0);
-                row.createCell(3).setCellValue(ing.getMinimumStock() != null ? ing.getMinimumStock().doubleValue() : 0.0);
+                row.createCell(2).setCellValue(typeLabel);
+                row.createCell(3).setCellValue(ing.getCurrentStock() != null ? ing.getCurrentStock().doubleValue() : 0.0);
+                row.createCell(4).setCellValue(ing.getMinimumStock() != null ? ing.getMinimumStock().doubleValue() : 0.0);
             }
 
             autoFitColumns(sheet, HEADERS.length);

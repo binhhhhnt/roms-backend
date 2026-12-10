@@ -42,10 +42,6 @@ class RestaurantSettingServiceImplTest {
                 .phone("0987654321")
                 .receiptFooter("Hẹn gặp lại")
                 .printReadyTicket(true)
-                .billPrinterName("POS-80")
-                .billPaperSize("K80")
-                .readyTicketPrinterName("KITCHEN-58")
-                .readyTicketPaperSize("K58")
                 .updatedAt(LocalDateTime.now())
                 .build();
         when(settingRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(existing));
@@ -60,10 +56,6 @@ class RestaurantSettingServiceImplTest {
         assertThat(response.getPhone()).isEqualTo("0987654321");
         assertThat(response.getReceiptFooter()).isEqualTo("Hẹn gặp lại");
         assertThat(response.getPrintReadyTicket()).isTrue();
-        assertThat(response.getBillPrinterName()).isEqualTo("POS-80");
-        assertThat(response.getBillPaperSize()).isEqualTo("K80");
-        assertThat(response.getReadyTicketPrinterName()).isEqualTo("KITCHEN-58");
-        assertThat(response.getReadyTicketPaperSize()).isEqualTo("K58");
     }
 
     @Test
@@ -82,7 +74,6 @@ class RestaurantSettingServiceImplTest {
         assertThat(response.getMenuPriceIncludesVat()).isTrue();
         assertThat(response.getRestaurantName()).isEqualTo("Nhà hàng ROMS");
         assertThat(response.getPrintReadyTicket()).isTrue();
-        assertThat(response.getBillPaperSize()).isEqualTo("K80");
         verify(settingRepository).save(any(RestaurantSetting.class));
     }
 
@@ -92,8 +83,6 @@ class RestaurantSettingServiceImplTest {
                 .id(1L)
                 .menuPriceIncludesVat(true)
                 .restaurantName("Old Name")
-                .billPaperSize("K80")
-                .readyTicketPaperSize("K80")
                 .build();
         when(settingRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(existing));
         when(settingRepository.save(any(RestaurantSetting.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -105,10 +94,6 @@ class RestaurantSettingServiceImplTest {
                 .phone("0123456789")
                 .receiptFooter("New Footer")
                 .printReadyTicket(false)
-                .billPrinterName("Microsoft Print to PDF")
-                .billPaperSize("A5")
-                .readyTicketPrinterName("POS-80")
-                .readyTicketPaperSize("K58")
                 .build();
 
         RestaurantSettingResponse response = settingService.updateSettings(request);
@@ -120,10 +105,6 @@ class RestaurantSettingServiceImplTest {
         assertThat(response.getPhone()).isEqualTo("0123456789");
         assertThat(response.getReceiptFooter()).isEqualTo("New Footer");
         assertThat(response.getPrintReadyTicket()).isFalse();
-        assertThat(response.getBillPrinterName()).isEqualTo("Microsoft Print to PDF");
-        assertThat(response.getBillPaperSize()).isEqualTo("A5");
-        assertThat(response.getReadyTicketPrinterName()).isEqualTo("POS-80");
-        assertThat(response.getReadyTicketPaperSize()).isEqualTo("K58");
         verify(settingRepository).save(existing);
     }
 

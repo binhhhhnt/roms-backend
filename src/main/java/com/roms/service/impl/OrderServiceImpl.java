@@ -125,14 +125,16 @@ public class OrderServiceImpl implements OrderService {
         }
 
         // 1. Validate all menu items are AVAILABLE and compute aggregate ingredient
-        // requirements
+        // requirements (batch-load recipes to avoid N+1)
         Set<Long> requestedMenuItemIds = request.getItems().stream()
                 .map(CreateOrderItemRequest::getMenuItemId)
                 .collect(Collectors.toSet());
         Map<Long, MenuItem> menuItemMap = menuItemRepository.findAllByIdInAndIsDeletedFalseWithStation(requestedMenuItemIds)
                 .stream()
                 .collect(Collectors.toMap(MenuItem::getId, m -> m));
-        Map<Long, List<RecipeItem>> recipeMap = new HashMap<>();
+        List<RecipeItem> allRecipes = recipeItemRepository.findByMenuItemIdInWithIngredient(requestedMenuItemIds);
+        Map<Long, List<RecipeItem>> recipeMap = allRecipes.stream()
+                .collect(Collectors.groupingBy(r -> r.getMenuItem().getId()));
         Map<Long, BigDecimal> aggregatedRequirements = new HashMap<>();
 
         for (CreateOrderItemRequest line : request.getItems()) {
@@ -148,8 +150,7 @@ public class OrderServiceImpl implements OrderService {
                                 "status", menuItem.getStatus().name()));
             }
 
-            List<RecipeItem> recipes = recipeMap.computeIfAbsent(menuItem.getId(),
-                    recipeItemRepository::findByMenuItemIdWithIngredient);
+            List<RecipeItem> recipes = recipeMap.getOrDefault(menuItem.getId(), Collections.emptyList());
 
             if (recipes.isEmpty()) {
                 throw new BusinessRuleException("NO_RECIPE",
@@ -168,15 +169,29 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        // 2. Lock ingredients in consistent ascending ID order to prevent concurrency
-        // deadlocks
+        // 2. Lock ingredients in consistent ascending ID order in a single batch query
+        // Detach JOIN FETCHed ingredients first so findAllByIdInForUpdate reads fresh stock from DB without N refresh queries
+        if (entityManager != null) {
+            allRecipes.stream()
+                    .map(RecipeItem::getIngredient)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .filter(entityManager::contains)
+                    .forEach(entityManager::detach);
+        }
         List<Long> sortedIngIds = aggregatedRequirements.keySet().stream().sorted().toList();
         Map<Long, Ingredient> lockedIngredients = new LinkedHashMap<>();
-        for (Long ingId : sortedIngIds) {
-            Ingredient ing = ingredientRepository.findByIdForUpdate(ingId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + ingId));
-            refreshEntity(ing);
-            lockedIngredients.put(ingId, ing);
+        if (!sortedIngIds.isEmpty()) {
+            for (Ingredient ing : ingredientRepository.findAllByIdInForUpdate(sortedIngIds)) {
+                lockedIngredients.put(ing.getId(), ing);
+            }
+            if (lockedIngredients.size() != sortedIngIds.size()) {
+                Long missingId = sortedIngIds.stream()
+                        .filter(id -> !lockedIngredients.containsKey(id))
+                        .findFirst()
+                        .orElse(null);
+                throw new ResourceNotFoundException("Ingredient not found with id: " + missingId);
+            }
         }
 
         // 3. Check sufficiency for each locked ingredient; reject entire order if any
@@ -482,6 +497,11 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderItemResponse cancelOrderItem(Long orderId, Long itemId, CancelOrderItemRequest request) {
+        // Lock parent order first (Order -> OrderItem) to match KitchenServiceImpl and prevent lost updates
+        Order parentOrder = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+        refreshEntity(parentOrder);
+
         OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
         refreshEntity(item);
@@ -508,9 +528,12 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        if (item.getStatus() != OrderItemStatus.PENDING) {
-            throw new BusinessRuleException("INVALID_ORDER_ITEM_STATUS",
-                    "Only PENDING order items can be cancelled. Current status: " + item.getStatus());
+        OrderItemStatus oldItemStatus = item.getStatus();
+        if (oldItemStatus != OrderItemStatus.PENDING) {
+            String msg = (oldItemStatus == OrderItemStatus.COOKING && role != UserRole.TABLE_ACCOUNT)
+                    ? "Món đang chế biến, vui lòng gửi yêu cầu hủy xuống Bếp duyệt"
+                    : "Only PENDING order items can be cancelled. Current status: " + oldItemStatus;
+            throw new BusinessRuleException("INVALID_ORDER_ITEM_STATUS", msg);
         }
 
         int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
@@ -525,10 +548,123 @@ public class OrderServiceImpl implements OrderService {
 
         User canceller = userRepository.findById(currentUser.getId()).orElse(null);
         String reason = request != null ? request.getReason() : null;
+        String cancellerInfo = (canceller != null) ? canceller.getUsername() + " (#" + canceller.getId() + ")"
+                : currentUser.getUsername() + " (#" + currentUser.getId() + ")";
+
+        return executeCancelAndRestore(parentOrder, item, cancelQty, reason, canceller, cancellerInfo, oldItemStatus);
+    }
+
+    @Override
+    @Transactional
+    public OrderItemResponse requestCancelCookingItem(Long orderId, Long itemId, CancelOrderItemRequest request) {
+        Order parentOrder = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+        refreshEntity(parentOrder);
+
+        OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
+        refreshEntity(item);
+
+        if (!item.getOrder().getId().equals(orderId)) {
+            throw new ResourceNotFoundException("Order item #" + itemId + " does not belong to Order #" + orderId);
+        }
+
+        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+
+        UserRole role = currentUser.getRole();
+        if (role != UserRole.SERVICE_STAFF && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
+            throw new ForbiddenException("Role '" + role + "' is not permitted to request cooking item cancellation");
+        }
+
+        if (item.getStatus() != OrderItemStatus.COOKING) {
+            throw new BusinessRuleException("INVALID_ORDER_ITEM_STATUS",
+                    "Chỉ có thể gửi yêu cầu hủy khi món đang chế biến (COOKING). Trạng thái hiện tại: " + item.getStatus());
+        }
+
+        if ("PENDING".equals(item.getCancelRequestStatus())) {
+            throw new BusinessRuleException("CANCEL_REQUEST_ALREADY_PENDING",
+                    "Món này đang chờ Bếp duyệt yêu cầu hủy trước đó");
+        }
+
+        int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
+        int cancelQty = (request != null && request.getQuantity() != null)
+                ? request.getQuantity()
+                : currentQty;
+        if (cancelQty < 1 || cancelQty > currentQty) {
+            throw new BusinessRuleException("INVALID_CANCEL_QUANTITY",
+                    "Số lượng xin hủy phải từ 1 đến " + currentQty);
+        }
+
+        String rawReason = request != null ? request.getReason() : null;
+        String reason = rawReason != null && !rawReason.trim().isEmpty() ? rawReason.trim() : null;
+        if (reason == null) {
+            throw new BusinessRuleException("CANCEL_REASON_REQUIRED",
+                    "Vui lòng nhập lý do hủy món đang chế biến");
+        }
+
+        User requester = userRepository.findById(currentUser.getId()).orElse(null);
+        item.setCancelRequestStatus("PENDING");
+        item.setCancelRequestQuantity(cancelQty);
+        item.setTerminationReason(reason);
+        item.setTerminatedBy(requester);
+        item.setTerminatedAt(LocalDateTime.now());
+        OrderItem saved = orderItemRepository.save(item);
+
+        orderEventPublisher.publishCancelRequestEvent("CANCEL_REQUEST_CREATED", saved, cancelQty, reason);
+        return mapToOrderItemResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public OrderItemResponse approveCookingCancelItem(Long orderId, Long itemId, User approver) {
+        Order parentOrder = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
+        refreshEntity(parentOrder);
+
+        OrderItem item = orderItemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order item not found with id: " + itemId));
+        refreshEntity(item);
+
+        if (!"PENDING".equals(item.getCancelRequestStatus())) {
+            throw new BusinessRuleException("CANCEL_REQUEST_NOT_PENDING",
+                    "Yêu cầu hủy món này đã được xử lý trước đó");
+        }
+        if (item.getStatus() != OrderItemStatus.COOKING) {
+            throw new BusinessRuleException("INVALID_ORDER_ITEM_STATUS",
+                    "Món không còn ở trạng thái đang chế biến: " + item.getStatus());
+        }
+
+        int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
+        int cancelQty = (item.getCancelRequestQuantity() != null && item.getCancelRequestQuantity() >= 1)
+                ? Math.min(item.getCancelRequestQuantity(), currentQty)
+                : currentQty;
+        String reason = item.getTerminationReason();
+        User canceller = item.getTerminatedBy() != null ? item.getTerminatedBy() : approver;
+        String cancellerInfo = (canceller != null)
+                ? canceller.getUsername() + " (#" + canceller.getId() + ")"
+                : "Bếp duyệt hủy";
+
+        item.setCancelRequestStatus(null);
+        item.setCancelRequestQuantity(null);
+
+        OrderItemResponse response = executeCancelAndRestore(
+                parentOrder, item, cancelQty, reason, canceller, cancellerInfo, OrderItemStatus.COOKING);
+        orderEventPublisher.publishCancelRequestEvent("CANCEL_REQUEST_APPROVED", item, cancelQty, reason);
+        return response;
+    }
+
+    private OrderItemResponse executeCancelAndRestore(
+            Order parentOrder,
+            OrderItem item,
+            int cancelQty,
+            String reason,
+            User canceller,
+            String cancellerInfo,
+            OrderItemStatus oldItemStatus) {
+        int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
 
         if (cancelQty < currentQty) {
-            String cancellerInfo = (canceller != null) ? canceller.getUsername() + " (#" + canceller.getId() + ")"
-                    : currentUser.getUsername() + " (#" + currentUser.getId() + ")";
             String itemName = (item.getMenuItem() != null) ? item.getMenuItem().getName() : ("Item #" + item.getId());
             Long parentOrderId = (item.getOrder() != null) ? item.getOrder().getId() : null;
             String movementNote = "Hoàn kho - Hủy Đơn #" + parentOrderId + " (" + itemName + " x" + cancelQty
@@ -537,6 +673,11 @@ public class OrderServiceImpl implements OrderService {
             restoreStockForItem(item, cancelQty, currentQty, movementNote);
 
             item.setQuantity(currentQty - cancelQty);
+            if (oldItemStatus == OrderItemStatus.COOKING) {
+                item.setTerminationReason(null);
+                item.setTerminatedBy(null);
+                item.setTerminatedAt(null);
+            }
             orderItemRepository.save(item);
 
             OrderItem cancelledSplitItem = OrderItem.builder()
@@ -556,7 +697,7 @@ public class OrderServiceImpl implements OrderService {
             OrderItem savedCancelledItem = orderItemRepository.save(cancelledSplitItem);
 
             orderEventPublisher.publishOrderItemStatusChanged(
-                    savedCancelledItem, OrderItemStatus.PENDING, OrderItemStatus.CANCELLED);
+                    savedCancelledItem, oldItemStatus, OrderItemStatus.CANCELLED);
 
             return mapToOrderItemResponse(savedCancelledItem);
         }
@@ -564,21 +705,32 @@ public class OrderServiceImpl implements OrderService {
         cancelAndRestoreItem(item, reason, canceller);
 
         // Check if all non-cancelled items in the parent order are resolved
-        Order parentOrder = item.getOrder();
         List<OrderItem> allItems = orderItemRepository.findByOrderId(parentOrder.getId());
         boolean allCancelled = allItems.stream().allMatch(i -> i.getStatus() == OrderItemStatus.CANCELLED);
 
-        if (allCancelled && parentOrder.getStatus() == OrderStatus.PENDING) {
+        if (allCancelled && (parentOrder.getStatus() == OrderStatus.PENDING
+                || parentOrder.getStatus() == OrderStatus.COOKING)) {
+            OrderStatus oldOrderStatus = parentOrder.getStatus();
             parentOrder.setStatus(OrderStatus.CANCELLED);
-            parentOrder.setTerminationReason("All items cancelled");
+            parentOrder.setTerminationReason("Tất cả món trong đơn đã bị hủy");
             parentOrder.setTerminatedBy(canceller);
             parentOrder.setTerminatedAt(LocalDateTime.now());
             orderRepository.save(parentOrder);
-            orderEventPublisher.publishOrderStatusChanged(parentOrder, OrderStatus.PENDING, OrderStatus.CANCELLED);
+            orderEventPublisher.publishOrderStatusChanged(parentOrder, oldOrderStatus, OrderStatus.CANCELLED);
+        } else if (!allCancelled) {
+            boolean allRemainingCompleted = allItems.stream()
+                    .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
+                    .allMatch(i -> i.getStatus() == OrderItemStatus.COMPLETED);
+            if (allRemainingCompleted && parentOrder.getStatus() != OrderStatus.COMPLETED) {
+                OrderStatus oldOrderStatus = parentOrder.getStatus();
+                parentOrder.setStatus(OrderStatus.COMPLETED);
+                orderRepository.save(parentOrder);
+                orderEventPublisher.publishOrderStatusChanged(parentOrder, oldOrderStatus, OrderStatus.COMPLETED);
+            }
         }
 
         // Broadcast STOMP item status change event
-        orderEventPublisher.publishOrderItemStatusChanged(item, OrderItemStatus.PENDING, OrderItemStatus.CANCELLED);
+        orderEventPublisher.publishOrderItemStatusChanged(item, oldItemStatus, OrderItemStatus.CANCELLED);
 
         return mapToOrderItemResponse(item);
     }
@@ -680,19 +832,31 @@ public class OrderServiceImpl implements OrderService {
         }
 
         Map<Long, Ingredient> lockedIngredients = new LinkedHashMap<>();
-        for (Long ingId : ingIdsToRestore) {
-            Ingredient ing = ingredientRepository.findByIdForUpdate(ingId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + ingId));
-            refreshEntity(ing);
-            lockedIngredients.put(ingId, ing);
+        List<Ingredient> batchLocked = ingredientRepository.findAllByIdInForUpdate(ingIdsToRestore);
+        if (batchLocked != null && batchLocked.size() == ingIdsToRestore.size()) {
+            for (Ingredient ing : batchLocked) {
+                refreshEntity(ing);
+                lockedIngredients.put(ing.getId(), ing);
+            }
+        } else {
+            for (Long ingId : ingIdsToRestore) {
+                Ingredient ing = ingredientRepository.findByIdForUpdate(ingId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Ingredient not found with id: " + ingId));
+                refreshEntity(ing);
+                lockedIngredients.put(ingId, ing);
+            }
         }
+
+        Long rootItemId = item.getSplitFromItem() != null ? item.getSplitFromItem().getId() : item.getId();
+        int splitUncancelledQty = orderItemRepository.sumUncancelledSplitQuantity(rootItemId);
+        int uncancelledPoolQty = currentQty + splitUncancelledQty;
 
         for (Long ingId : ingIdsToRestore) {
             BigDecimal netConsumed = netConsumedByIngId.get(ingId);
-            BigDecimal toRestore = (cancelQty == currentQty)
+            BigDecimal toRestore = (cancelQty == uncancelledPoolQty)
                     ? netConsumed
                     : netConsumed.multiply(BigDecimal.valueOf(cancelQty))
-                            .divide(BigDecimal.valueOf(currentQty), 3, java.math.RoundingMode.HALF_UP);
+                            .divide(BigDecimal.valueOf(uncancelledPoolQty), 3, java.math.RoundingMode.HALF_UP);
 
             if (toRestore.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
@@ -751,7 +915,9 @@ public class OrderServiceImpl implements OrderService {
                 .totalAmount(totalAmount)
                 .createdById(order.getCreatedBy() != null ? order.getCreatedBy().getId() : null)
                 .createdByName(order.getCreatedBy() != null ? order.getCreatedBy().getFullName() : null)
-                .terminationReason(order.getTerminationReason())
+                .terminationReason("All items cancelled".equals(order.getTerminationReason())
+                        ? "Tất cả món trong đơn đã bị hủy"
+                        : order.getTerminationReason())
                 .terminatedById(order.getTerminatedBy() != null ? order.getTerminatedBy().getId() : null)
                 .terminatedAt(order.getTerminatedAt())
                 .items(itemResponses)
@@ -784,6 +950,9 @@ public class OrderServiceImpl implements OrderService {
                 .terminatedAt(item.getTerminatedAt())
                 .returnedById(item.getReturnedBy() != null ? item.getReturnedBy().getId() : null)
                 .returnedByName(item.getReturnedBy() != null ? item.getReturnedBy().getFullName() : null)
+                .returnReason(item.getReturnReason())
+                .cancelRequestStatus(item.getCancelRequestStatus())
+                .cancelRequestQuantity(item.getCancelRequestQuantity())
                 .createdAt(item.getCreatedAt())
                 .build();
     }
@@ -794,8 +963,16 @@ public class OrderServiceImpl implements OrderService {
         if (!serviceSessionRepository.existsById(sessionId)) {
             throw new ResourceNotFoundException("Service session not found with id: " + sessionId);
         }
-        List<OrderItem> items = orderItemRepository.findDirectSaleItemsBySessionId(sessionId);
-        return items.stream().map(this::mapToDirectSaleItemDto).toList();
+        Map<Long, Integer> billedQtyMap = new HashMap<>();
+        if (billItemRepository != null) {
+            for (Object[] row : billItemRepository.sumBilledQuantitiesBySessionId(sessionId)) {
+                billedQtyMap.put(((Number) row[0]).longValue(), ((Number) row[1]).intValue());
+            }
+        }
+        List<OrderItem> items = orderItemRepository.findReturnableCompletedItemsBySessionId(sessionId);
+        return items.stream()
+                .map(i -> mapToDirectSaleItemDto(i, billedQtyMap.getOrDefault(i.getId(), 0)))
+                .toList();
     }
 
     @Override
@@ -843,15 +1020,20 @@ public class OrderServiceImpl implements OrderService {
             throw new ResourceNotFoundException("One or more order items not found");
         }
 
-        // Map request target returned qty by orderItemId
+        // Map request target returned qty & reason by orderItemId
         Map<Long, Integer> targetReturnQtyByItemId = request.getItems().stream()
                 .collect(Collectors.toMap(
                         ReturnOrderItemsRequest.ItemReturnDto::getOrderItemId,
                         ReturnOrderItemsRequest.ItemReturnDto::getReturnQuantity,
                         (existing, replacement) -> replacement));
+        Map<Long, String> reasonByItemId = new HashMap<>();
+        for (ReturnOrderItemsRequest.ItemReturnDto dto : request.getItems()) {
+            String trimmed = dto.getReason() != null ? dto.getReason().trim() : "";
+            reasonByItemId.put(dto.getOrderItemId(), trimmed);
+        }
 
-        // 2. Validate items & collect only items whose returnedQuantity actually changes
-        Set<Long> menuItemIds = new HashSet<>();
+        // 2. Validate items & collect items whose returnedQuantity or reason actually changes
+        Set<Long> directSaleMenuItemIds = new HashSet<>();
         List<Long> changedItemIds = new ArrayList<>();
         Map<Long, Integer> deltaByItemId = new LinkedHashMap<>();
 
@@ -870,13 +1052,6 @@ public class OrderServiceImpl implements OrderService {
                         "Order item #" + itemId + " must be COMPLETED before returning (current: " + item.getStatus() + ")");
             }
 
-            if (item.getMenuItem() == null || !Boolean.TRUE.equals(item.getMenuItem().getIsDirectSale())) {
-                throw new BusinessRuleException("NOT_DIRECT_SALE",
-                        "Order item #" + itemId + " ("
-                                + (item.getMenuItem() != null ? item.getMenuItem().getName() : "")
-                                + ") is not a direct-sale item and cannot be returned");
-            }
-
             int currentReturned = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
             int alreadyBilled = billedQtyMap.getOrDefault(itemId, 0);
             int maxReturnable = item.getQuantity() - alreadyBilled;
@@ -887,11 +1062,24 @@ public class OrderServiceImpl implements OrderService {
                                 + ") must be between 0 and unbilled quantity (" + maxReturnable + ") for item #" + itemId);
             }
 
+            String reqReason = reasonByItemId.getOrDefault(itemId, "");
+            String effectiveReason = !reqReason.isEmpty()
+                    ? reqReason
+                    : (item.getReturnReason() != null ? item.getReturnReason().trim() : "");
+
             int delta = targetReturn - currentReturned;
             if (delta != 0) {
+                if (targetReturn > 0 && effectiveReason.isEmpty()) {
+                    String itemName = item.getMenuItem() != null ? item.getMenuItem().getName() : ("#" + itemId);
+                    throw new BusinessRuleException("RETURN_REASON_REQUIRED",
+                            "Vui lòng nhập lý do trả lại cho món \"" + itemName + "\"");
+                }
+                reasonByItemId.put(itemId, targetReturn > 0 ? effectiveReason : "");
                 changedItemIds.add(itemId);
                 deltaByItemId.put(itemId, delta);
-                menuItemIds.add(item.getMenuItem().getId());
+                if (item.getMenuItem() != null && Boolean.TRUE.equals(item.getMenuItem().getIsDirectSale())) {
+                    directSaleMenuItemIds.add(item.getMenuItem().getId());
+                }
             }
         }
 
@@ -899,14 +1087,20 @@ public class OrderServiceImpl implements OrderService {
             return getSessionDirectSaleItems(sessionId);
         }
 
-        // 3. Batch load recipes for affected menu items (Zero N+1 query)
-        List<RecipeItem> allRecipes = recipeItemRepository.findByMenuItemIdInWithIngredient(menuItemIds);
-        Map<Long, List<RecipeItem>> recipesByMenuItem = allRecipes.stream()
-                .collect(Collectors.groupingBy(r -> r.getMenuItem().getId()));
+        // 3. Batch load recipes ONLY for direct-sale items (cooked items do NOT restore stock)
+        Map<Long, List<RecipeItem>> recipesByMenuItem = Collections.emptyMap();
+        if (!directSaleMenuItemIds.isEmpty()) {
+            List<RecipeItem> allRecipes = recipeItemRepository.findByMenuItemIdInWithIngredient(directSaleMenuItemIds);
+            recipesByMenuItem = allRecipes.stream()
+                    .collect(Collectors.groupingBy(r -> r.getMenuItem().getId()));
+        }
 
         // 4. Collect unique ingredient IDs in ascending order for batch pessimistic lock
+        Map<Long, List<RecipeItem>> finalRecipesMap = recipesByMenuItem;
         List<Long> sortedIngIds = changedItemIds.stream()
-                .flatMap(id -> recipesByMenuItem.getOrDefault(itemMap.get(id).getMenuItem().getId(), Collections.emptyList()).stream())
+                .filter(id -> itemMap.get(id).getMenuItem() != null
+                        && Boolean.TRUE.equals(itemMap.get(id).getMenuItem().getIsDirectSale()))
+                .flatMap(id -> finalRecipesMap.getOrDefault(itemMap.get(id).getMenuItem().getId(), Collections.emptyList()).stream())
                 .map(RecipeItem::getIngredient)
                 .filter(Objects::nonNull)
                 .map(Ingredient::getId)
@@ -938,10 +1132,17 @@ public class OrderServiceImpl implements OrderService {
             OrderItem item = itemMap.get(itemId);
             int delta = deltaByItemId.get(itemId);
             int targetReturn = targetReturnQtyByItemId.get(itemId);
+            String finalReason = reasonByItemId.getOrDefault(itemId, "");
 
             item.setReturnedQuantity(targetReturn);
-            item.setReturnedBy(currentUserEntity);
+            item.setReturnedBy(targetReturn > 0 ? currentUserEntity : null);
+            item.setReturnReason(targetReturn > 0 && !finalReason.isEmpty() ? finalReason : null);
             itemsToSave.add(item);
+
+            boolean isDirectSale = item.getMenuItem() != null && Boolean.TRUE.equals(item.getMenuItem().getIsDirectSale());
+            if (!isDirectSale) {
+                continue;
+            }
 
             List<RecipeItem> recipes = recipesByMenuItem.getOrDefault(item.getMenuItem().getId(),
                     Collections.emptyList());
@@ -990,7 +1191,7 @@ public class OrderServiceImpl implements OrderService {
         return getSessionDirectSaleItems(sessionId);
     }
 
-    private DirectSaleItemDto mapToDirectSaleItemDto(OrderItem item) {
+    private DirectSaleItemDto mapToDirectSaleItemDto(OrderItem item, int alreadyBilledQuantity) {
         int ordered = item.getQuantity() != null ? item.getQuantity() : 0;
         int returned = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
         int used = Math.max(0, ordered - returned);
@@ -1006,6 +1207,10 @@ public class OrderServiceImpl implements OrderService {
                 .orderedQuantity(ordered)
                 .returnedQuantity(returned)
                 .usedQuantity(used)
+                .alreadyBilledQuantity(alreadyBilledQuantity)
+                .isDirectSale(item.getMenuItem() != null && Boolean.TRUE.equals(item.getMenuItem().getIsDirectSale()))
+                .returnReason(item.getReturnReason())
+                .returnedByName(item.getReturnedBy() != null ? item.getReturnedBy().getFullName() : null)
                 .unitPrice(item.getUnitPrice())
                 .subtotal(subtotal)
                 .status(item.getStatus())

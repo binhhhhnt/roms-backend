@@ -1,5 +1,6 @@
 package com.roms.dto.response;
 
+import com.roms.enums.IngredientType;
 import com.roms.enums.StockStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,6 +21,8 @@ public class IngredientResponse {
     private Long id;
     private String name;
     private String unit;
+    private IngredientType ingredientType;
+    private BigDecimal expectedYield;
     private BigDecimal currentStock;
     private BigDecimal minimumStock;
     private Boolean isActive;

@@ -100,8 +100,13 @@ public class QrOrderingServiceImpl implements QrOrderingService {
                 .collect(Collectors.groupingBy(
                         img -> img.getMenuItem().getId(),
                         Collectors.mapping(menuItemImageMapper::toResponse, Collectors.toList())));
+        Map<Long, MenuItemSellabilityResponse> sellabilityMap =
+                menuAvailabilityService.checkSellabilityBatch(page.getContent(), 1);
 
-        return PageResponse.from(page, item -> toMenuReadResponse(item, groupedImages.getOrDefault(item.getId(), List.of())));
+        return PageResponse.from(page, item -> toMenuReadResponse(
+                item,
+                groupedImages.getOrDefault(item.getId(), List.of()),
+                sellabilityMap.get(item.getId())));
     }
 
     @Override
@@ -129,13 +134,18 @@ public class QrOrderingServiceImpl implements QrOrderingService {
             totalQtyByItem.merge(line.getMenuItemId(), line.getQuantity(), Integer::sum);
         }
 
+        Map<Long, MenuItemSellabilityResponse> sellabilityMap =
+                menuAvailabilityService.checkSellabilityBatch(menuItemMap.values(), totalQtyByItem);
         for (Map.Entry<Long, Integer> entry : totalQtyByItem.entrySet()) {
             MenuItem menuItem = menuItemMap.get(entry.getKey());
-            MenuItemSellabilityResponse sellability = menuAvailabilityService.checkSellability(entry.getKey(), entry.getValue());
-            if (!sellability.isSellable()) {
+            MenuItemSellabilityResponse sellability = sellabilityMap.get(entry.getKey());
+            if (sellability == null || !sellability.isSellable()) {
                 throw new BusinessRuleException(
+                        "MENU_ITEM_NOT_SELLABLE",
                         "Món '" + menuItem.getName() + "' hiện không đủ nguyên liệu hoặc đang tạm ngưng phục vụ",
-                        "MENU_ITEM_NOT_SELLABLE");
+                        Map.of(
+                                "menuItemId", menuItem.getId(),
+                                "name", menuItem.getName()));
             }
         }
 
@@ -420,8 +430,12 @@ public class QrOrderingServiceImpl implements QrOrderingService {
     }
 
     private MenuItemReadResponse toMenuReadResponse(MenuItem item, List<MenuItemImageResponse> images) {
+        return toMenuReadResponse(item, images, menuAvailabilityService.checkSellability(item.getId(), 1));
+    }
+
+    private MenuItemReadResponse toMenuReadResponse(
+            MenuItem item, List<MenuItemImageResponse> images, MenuItemSellabilityResponse sellability) {
         CategoryResponse category = item.getCategory() != null ? categoryMapper.toResponse(item.getCategory()) : null;
-        MenuItemSellabilityResponse sellability = menuAvailabilityService.checkSellability(item.getId(), 1);
         return menuItemMapper.toReadResponse(item, category, images, sellability);
     }
 
