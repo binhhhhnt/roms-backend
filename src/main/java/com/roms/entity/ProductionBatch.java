@@ -39,9 +39,6 @@ public class ProductionBatch {
     @Column(name = "expected_yield", nullable = false, precision = 12, scale = 3)
     private BigDecimal expectedYield;
 
-    @Column(name = "actual_yield", precision = 12, scale = 3)
-    private BigDecimal actualYield;
-
     @Column(name = "note", length = 500)
     private String note;
 

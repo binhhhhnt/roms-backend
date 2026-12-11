@@ -16,6 +16,9 @@ public interface PreparationRecipeItemRepository extends JpaRepository<Preparati
     @Query("SELECT p FROM PreparationRecipeItem p JOIN FETCH p.inputIngredient WHERE p.preparation.id = :preparationId ORDER BY p.id ASC")
     List<PreparationRecipeItem> findByPreparationIdWithInputIngredient(@Param("preparationId") Long preparationId);
 
+    @Query("SELECT p.inputIngredient.id, p.quantityRequired FROM PreparationRecipeItem p WHERE p.preparation.id = :preparationId ORDER BY p.inputIngredient.id ASC")
+    List<Object[]> findInputQuantitiesByPreparationId(@Param("preparationId") Long preparationId);
+
     @Query("SELECT p FROM PreparationRecipeItem p JOIN FETCH p.inputIngredient WHERE p.preparation.id IN :preparationIds ORDER BY p.id ASC")
     List<PreparationRecipeItem> findByPreparationIdInWithInputIngredient(@Param("preparationIds") Collection<Long> preparationIds);
 

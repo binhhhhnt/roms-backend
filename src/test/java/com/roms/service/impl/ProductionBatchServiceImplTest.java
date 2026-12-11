@@ -1,12 +1,10 @@
 package com.roms.service.impl;
 
-import com.roms.dto.request.BatchInputRequest;
 import com.roms.dto.request.CompleteProductionBatchRequest;
 import com.roms.dto.request.CreateProductionBatchRequest;
 import com.roms.dto.request.UpdateProductionBatchRequest;
 import com.roms.dto.response.ProductionBatchResponse;
 import com.roms.entity.Ingredient;
-import com.roms.entity.PreparationRecipeItem;
 import com.roms.entity.ProductionBatch;
 import com.roms.entity.ProductionBatchInput;
 import com.roms.enums.IngredientType;
@@ -22,7 +20,6 @@ import com.roms.service.StockMovementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -72,86 +69,12 @@ class ProductionBatchServiceImplTest {
     }
 
     @Test
-    void createBatch_withScaleFactor_autoPopulatesScaledInputs() {
+    void createBatch_riceCountUnit_deductsInputImmediately() {
         Ingredient prep = Ingredient.builder()
-                .id(10L).name("Cơm trắng").unit("suất")
+                .id(10L).name("Cơm chín").unit("bát")
                 .ingredientType(IngredientType.PREPARATION)
                 .expectedYield(new BigDecimal("30.000"))
-                .isActive(true)
-                .build();
-        Ingredient rice = Ingredient.builder()
-                .id(1L).name("Gạo ST25").unit("kg")
-                .ingredientType(IngredientType.RAW)
-                .isActive(true)
-                .build();
-        PreparationRecipeItem recipeItem = PreparationRecipeItem.builder()
-                .id(100L).preparation(prep).inputIngredient(rice)
-                .quantityRequired(new BigDecimal("5.000"))
-                .build();
-
-        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
-        when(preparationRecipeItemRepository.findByPreparationIdWithInputIngredient(10L))
-                .thenReturn(List.of(recipeItem));
-        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> {
-            ProductionBatch b = inv.getArgument(0);
-            b.setId(50L);
-            return b;
-        });
-
-        var request = CreateProductionBatchRequest.builder()
-                .preparationId(10L)
-                .scaleFactor(new BigDecimal("2.000"))
-                .build();
-
-        ProductionBatchResponse response = service.createBatch(request);
-
-        assertEquals(ProductionBatchStatus.IN_PROGRESS, response.getStatus());
-        assertEquals(new BigDecimal("60.000"), response.getExpectedYield());
-        assertEquals(1, response.getInputs().size());
-        assertEquals(new BigDecimal("10.000"), response.getInputs().get(0).getActualQuantity());
-    }
-
-    @Test
-    void createBatch_withExtraIngredientOutsideRecipe_throwsException() {
-        Ingredient prep = Ingredient.builder()
-                .id(10L).name("Cơm trắng").unit("suất")
-                .ingredientType(IngredientType.PREPARATION)
-                .expectedYield(new BigDecimal("30.000"))
-                .isActive(true)
-                .build();
-        Ingredient rice = Ingredient.builder()
-                .id(1L).name("Gạo ST25").unit("kg")
-                .ingredientType(IngredientType.RAW)
-                .isActive(true)
-                .build();
-        PreparationRecipeItem recipeItem = PreparationRecipeItem.builder()
-                .id(100L).preparation(prep).inputIngredient(rice)
-                .quantityRequired(new BigDecimal("5.000"))
-                .build();
-
-        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
-        when(preparationRecipeItemRepository.findByPreparationIdWithInputIngredient(10L))
-                .thenReturn(List.of(recipeItem));
-
-        var request = CreateProductionBatchRequest.builder()
-                .preparationId(10L)
-                .inputs(List.of(
-                        BatchInputRequest.builder().ingredientId(1L).actualQuantity(new BigDecimal("5.000")).build(),
-                        BatchInputRequest.builder().ingredientId(99L).actualQuantity(new BigDecimal("1.000")).build()
-                ))
-                .build();
-
-        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> service.createBatch(request));
-        assertEquals("INGREDIENT_NOT_IN_RECIPE", ex.getCode());
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void completeBatch_happyPath_locksSortedIdsAndUpdatesStocks() {
-        Ingredient prep = Ingredient.builder()
-                .id(10L).name("Cơm trắng").unit("suất")
-                .ingredientType(IngredientType.PREPARATION)
-                .currentStock(new BigDecimal("2.000"))
+                .currentStock(BigDecimal.ZERO)
                 .isActive(true)
                 .build();
         Ingredient rice = Ingredient.builder()
@@ -160,86 +83,223 @@ class ProductionBatchServiceImplTest {
                 .currentStock(new BigDecimal("20.000"))
                 .isActive(true)
                 .build();
-        ProductionBatch batch = ProductionBatch.builder()
-                .id(50L).batchCode("PB-20261211-0001")
-                .preparation(prep)
-                .status(ProductionBatchStatus.IN_PROGRESS)
-                .expectedYield(new BigDecimal("30.000"))
-                .build();
-        ProductionBatchInput input = ProductionBatchInput.builder()
-                .id(200L).batch(batch).ingredient(rice).actualQuantity(new BigDecimal("5.000")).build();
 
-        when(productionBatchRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(batch));
-        when(productionBatchInputRepository.findIngredientQuantitiesByBatchId(50L))
+        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
+        when(preparationRecipeItemRepository.findInputQuantitiesByPreparationId(10L))
                 .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("5.000")}));
-        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L, 10L)))
-                .thenReturn(List.of(rice, prep));
-        when(productionBatchInputRepository.findByBatchIdWithIngredient(50L))
-                .thenReturn(List.of(input));
-        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L))).thenReturn(List.of(rice));
+        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> {
+            ProductionBatch b = inv.getArgument(0);
+            b.setId(50L);
+            return b;
+        });
 
-        var request = CompleteProductionBatchRequest.builder()
-                .actualYield(new BigDecimal("28.000"))
+        var request = CreateProductionBatchRequest.builder()
+                .preparationId(10L)
+                .targetYield(new BigDecimal("18"))
                 .build();
 
-        ProductionBatchResponse response = service.completeBatch(50L, request);
+        ProductionBatchResponse response = service.createBatch(request);
 
-        assertEquals(ProductionBatchStatus.COMPLETED, response.getStatus());
-        assertEquals(new BigDecimal("28.000"), response.getActualYield());
-        assertEquals(new BigDecimal("15.000"), rice.getCurrentStock());
-        assertEquals(new BigDecimal("30.000"), prep.getCurrentStock());
-
-        ArgumentCaptor<List<Long>> lockOrderCaptor = ArgumentCaptor.forClass(List.class);
-        verify(ingredientRepository).findAllByIdInForUpdate(lockOrderCaptor.capture());
-        assertEquals(List.of(1L, 10L), lockOrderCaptor.getValue());
-
-        verify(stockMovementService).recordProductionConsumption(eq(rice), eq(new BigDecimal("-5.000")), eq(batch), any());
-        verify(stockMovementService).recordProductionOutput(eq(prep), eq(new BigDecimal("28.000")), eq(batch), any());
-        verify(menuAvailabilityService).autoPauseMenuItemsWithInsufficientStock(any());
+        assertEquals(ProductionBatchStatus.IN_PROGRESS, response.getStatus());
+        assertEquals(new BigDecimal("18"), response.getExpectedYield());
+        assertEquals(0, new BigDecimal("17.000").compareTo(rice.getCurrentStock()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(prep.getCurrentStock()));
+        verify(stockMovementService).recordProductionConsumption(eq(rice), eq(new BigDecimal("-3.000")), any(), any());
+        verify(menuAvailabilityService).autoPauseMenuItemsWithInsufficientStock(List.of(1L));
     }
 
     @Test
-    void completeBatch_insufficientInputStock_throwsAndDoesNotMutate() {
-        Ingredient prep = Ingredient.builder()
-                .id(10L).name("Cơm trắng").unit("suất")
+    void createBatch_pateMeasurableUnit_reverseCalculatesWithoutPrematureRounding() {
+        Ingredient pate = Ingredient.builder()
+                .id(11L).name("Pate").unit("kg")
                 .ingredientType(IngredientType.PREPARATION)
-                .currentStock(BigDecimal.ZERO).isActive(true).build();
+                .expectedYield(new BigDecimal("3.000"))
+                .isActive(true)
+                .build();
+        Ingredient liver = Ingredient.builder().id(1L).name("Gan heo").unit("kg").currentStock(new BigDecimal("10.000")).ingredientType(IngredientType.RAW).isActive(true).build();
+        Ingredient pork = Ingredient.builder().id(2L).name("Thịt heo").unit("kg").currentStock(new BigDecimal("10.000")).ingredientType(IngredientType.RAW).isActive(true).build();
+        Ingredient butter = Ingredient.builder().id(3L).name("Bơ").unit("kg").currentStock(new BigDecimal("10.000")).ingredientType(IngredientType.RAW).isActive(true).build();
+        Ingredient milk = Ingredient.builder().id(4L).name("Sữa tươi").unit("lít").currentStock(new BigDecimal("10.000")).ingredientType(IngredientType.RAW).isActive(true).build();
+
+        when(ingredientRepository.findById(11L)).thenReturn(Optional.of(pate));
+        when(preparationRecipeItemRepository.findInputQuantitiesByPreparationId(11L))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{1L, new BigDecimal("2.000")},
+                        new Object[]{2L, new BigDecimal("1.000")},
+                        new Object[]{3L, new BigDecimal("0.300")},
+                        new Object[]{4L, new BigDecimal("0.500")}
+                ));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L, 2L, 3L, 4L)))
+                .thenReturn(List.of(liver, pork, butter, milk));
+        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> {
+            ProductionBatch b = inv.getArgument(0);
+            b.setId(51L);
+            return b;
+        });
+
+        var request = CreateProductionBatchRequest.builder()
+                .preparationId(11L)
+                .targetYield(new BigDecimal("5"))
+                .build();
+
+        ProductionBatchResponse response = service.createBatch(request);
+
+        assertEquals(new BigDecimal("5.000"), response.getExpectedYield());
+        assertEquals(4, response.getInputs().size());
+        assertEquals(new BigDecimal("3.333"), response.getInputs().get(0).getActualQuantity());
+        assertEquals(new BigDecimal("1.667"), response.getInputs().get(1).getActualQuantity());
+        assertEquals(new BigDecimal("0.500"), response.getInputs().get(2).getActualQuantity());
+        assertEquals(new BigDecimal("0.833"), response.getInputs().get(3).getActualQuantity());
+        assertEquals(0, new BigDecimal("6.667").compareTo(liver.getCurrentStock()));
+    }
+
+    @Test
+    void createBatch_insufficientInputStock_throwsImmediatelyWithoutSavingBatch() {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .expectedYield(new BigDecimal("30.000"))
+                .isActive(true)
+                .build();
         Ingredient rice = Ingredient.builder()
                 .id(1L).name("Gạo ST25").unit("kg")
                 .ingredientType(IngredientType.RAW)
-                .currentStock(new BigDecimal("2.000")).isActive(true).build();
-        ProductionBatch batch = ProductionBatch.builder()
-                .id(50L).batchCode("PB-20261211-0001")
-                .preparation(prep).status(ProductionBatchStatus.IN_PROGRESS)
-                .expectedYield(new BigDecimal("30.000")).build();
-
-        when(productionBatchRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(batch));
-        when(productionBatchInputRepository.findIngredientQuantitiesByBatchId(50L))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("5.000")}));
-        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L, 10L)))
-                .thenReturn(List.of(rice, prep));
-
-        var request = CompleteProductionBatchRequest.builder()
-                .actualYield(new BigDecimal("28.000"))
+                .currentStock(new BigDecimal("2.000"))
+                .isActive(true)
                 .build();
 
-        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> service.completeBatch(50L, request));
+        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
+        when(preparationRecipeItemRepository.findInputQuantitiesByPreparationId(10L))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("5.000")}));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L))).thenReturn(List.of(rice));
+
+        var request = CreateProductionBatchRequest.builder()
+                .preparationId(10L)
+                .targetYield(new BigDecimal("18"))
+                .build();
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> service.createBatch(request));
         assertEquals("INSUFFICIENT_STOCK", ex.getCode());
-        assertEquals(new BigDecimal("2.000"), rice.getCurrentStock());
-        assertEquals(ProductionBatchStatus.IN_PROGRESS, batch.getStatus());
+        assertEquals(0, new BigDecimal("2.000").compareTo(rice.getCurrentStock()));
+        verify(productionBatchRepository, never()).save(any());
         verifyNoInteractions(stockMovementService);
     }
 
     @Test
-    void completeBatch_alreadyCompleted_throwsBatchAlreadyCompleted() {
-        ProductionBatch batch = ProductionBatch.builder()
-                .id(50L).status(ProductionBatchStatus.COMPLETED).build();
-        when(productionBatchRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(batch));
+    void createBatch_decimalForCountUnit_throwsIntegerYieldRequired() {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .expectedYield(new BigDecimal("30.000"))
+                .isActive(true)
+                .build();
+        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
 
-        BusinessRuleException ex = assertThrows(BusinessRuleException.class,
-                () -> service.completeBatch(50L, CompleteProductionBatchRequest.builder().actualYield(BigDecimal.TEN).build()));
-        assertEquals("BATCH_ALREADY_COMPLETED", ex.getCode());
-        verifyNoInteractions(stockMovementService);
+        var request = CreateProductionBatchRequest.builder()
+                .preparationId(10L)
+                .targetYield(new BigDecimal("18.5"))
+                .build();
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> service.createBatch(request));
+        assertEquals("INTEGER_YIELD_REQUIRED", ex.getCode());
+    }
+
+    @Test
+    void createBatch_tinyTargetCausingZeroInput_throwsInputQuantityTooSmall() {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .expectedYield(new BigDecimal("30.000"))
+                .isActive(true)
+                .build();
+
+        when(ingredientRepository.findById(10L)).thenReturn(Optional.of(prep));
+        when(preparationRecipeItemRepository.findInputQuantitiesByPreparationId(10L))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("0.005")}));
+
+        var request = CreateProductionBatchRequest.builder()
+                .preparationId(10L)
+                .targetYield(BigDecimal.ONE)
+                .build();
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> service.createBatch(request));
+        assertEquals("INPUT_QUANTITY_TOO_SMALL", ex.getCode());
+    }
+
+    @Test
+    void completeBatch_addsPreparationOutputOnly() {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .currentStock(new BigDecimal("2.000"))
+                .isActive(true)
+                .build();
+        Ingredient rice = Ingredient.builder()
+                .id(1L).name("Gạo ST25").unit("kg")
+                .ingredientType(IngredientType.RAW)
+                .currentStock(new BigDecimal("17.000"))
+                .isActive(true)
+                .build();
+        ProductionBatch batch = ProductionBatch.builder()
+                .id(50L).batchCode("PB-20261212-0001")
+                .preparation(prep)
+                .status(ProductionBatchStatus.IN_PROGRESS)
+                .expectedYield(new BigDecimal("18"))
+                .build();
+        ProductionBatchInput input = ProductionBatchInput.builder()
+                .id(200L).batch(batch).ingredient(rice).actualQuantity(new BigDecimal("3.000")).build();
+
+        when(productionBatchRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(batch));
+        when(ingredientRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(prep));
+        when(productionBatchInputRepository.findByBatchIdWithIngredient(50L)).thenReturn(List.of(input));
+        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductionBatchResponse response = service.completeBatch(50L, CompleteProductionBatchRequest.builder().build());
+
+        assertEquals(ProductionBatchStatus.COMPLETED, response.getStatus());
+        assertEquals(0, new BigDecimal("20.000").compareTo(prep.getCurrentStock()));
+        assertEquals(0, new BigDecimal("17.000").compareTo(rice.getCurrentStock()));
+        verify(stockMovementService).recordProductionOutput(eq(prep), eq(new BigDecimal("18")), eq(batch), any());
+        verify(stockMovementService, never()).recordProductionConsumption(any(), any(), any(), any());
+    }
+
+    @Test
+    void cancelBatch_refundsDeductedInputsAndMarksCancelled() {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .currentStock(BigDecimal.ZERO)
+                .isActive(true)
+                .build();
+        Ingredient rice = Ingredient.builder()
+                .id(1L).name("Gạo ST25").unit("kg")
+                .ingredientType(IngredientType.RAW)
+                .currentStock(new BigDecimal("17.000"))
+                .isActive(true)
+                .build();
+        ProductionBatch batch = ProductionBatch.builder()
+                .id(50L).batchCode("PB-20261212-0001")
+                .preparation(prep)
+                .status(ProductionBatchStatus.IN_PROGRESS)
+                .expectedYield(new BigDecimal("18"))
+                .build();
+        ProductionBatchInput input = ProductionBatchInput.builder()
+                .id(200L).batch(batch).ingredient(rice).actualQuantity(new BigDecimal("3.000")).build();
+
+        when(productionBatchRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(batch));
+        when(productionBatchInputRepository.findIngredientQuantitiesByBatchId(50L))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("3.000")}));
+        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L))).thenReturn(List.of(rice));
+        when(productionBatchInputRepository.findByBatchIdWithIngredient(50L)).thenReturn(List.of(input));
+        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductionBatchResponse response = service.cancelBatch(50L);
+
+        assertEquals(ProductionBatchStatus.CANCELLED, response.getStatus());
+        assertEquals(0, new BigDecimal("20.000").compareTo(rice.getCurrentStock()));
+        verify(stockMovementService).recordProductionConsumption(
+                eq(rice), eq(new BigDecimal("3.000")), eq(batch), contains("Hoàn kho"));
     }
 
     @Test
@@ -260,31 +320,21 @@ class ProductionBatchServiceImplTest {
     @Test
     void completeBatch_concurrentDoubleConfirm_onlyOneSucceeds() throws Exception {
         Ingredient prep = Ingredient.builder()
-                .id(10L).name("Cơm trắng").unit("suất")
+                .id(10L).name("Cơm chín").unit("bát")
                 .ingredientType(IngredientType.PREPARATION)
                 .currentStock(BigDecimal.ZERO).isActive(true).build();
-        Ingredient rice = Ingredient.builder()
-                .id(1L).name("Gạo ST25").unit("kg")
-                .ingredientType(IngredientType.RAW)
-                .currentStock(new BigDecimal("20.000")).isActive(true).build();
         ProductionBatch batch = ProductionBatch.builder()
-                .id(50L).batchCode("PB-20261211-CONC")
+                .id(50L).batchCode("PB-20261212-CONC")
                 .preparation(prep).status(ProductionBatchStatus.IN_PROGRESS)
-                .expectedYield(new BigDecimal("30.000")).build();
-        ProductionBatchInput input = ProductionBatchInput.builder()
-                .id(200L).batch(batch).ingredient(rice).actualQuantity(new BigDecimal("5.000")).build();
+                .expectedYield(new BigDecimal("18")).build();
 
         ReentrantLock dbRowLock = new ReentrantLock();
         when(productionBatchRepository.findByIdForUpdate(50L)).thenAnswer(inv -> {
             dbRowLock.lock();
             return Optional.of(batch);
         });
-        when(productionBatchInputRepository.findIngredientQuantitiesByBatchId(50L))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("5.000")}));
-        when(ingredientRepository.findAllByIdInForUpdate(List.of(1L, 10L)))
-                .thenReturn(List.of(rice, prep));
-        when(productionBatchInputRepository.findByBatchIdWithIngredient(50L))
-                .thenReturn(List.of(input));
+        when(ingredientRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(prep));
+        when(productionBatchInputRepository.findByBatchIdWithIngredient(50L)).thenReturn(List.of());
         when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -297,8 +347,7 @@ class ProductionBatchServiceImplTest {
             futures.add(pool.submit(() -> {
                 startGate.await();
                 try {
-                    service.completeBatch(50L, CompleteProductionBatchRequest.builder()
-                            .actualYield(new BigDecimal("28.000")).build());
+                    service.completeBatch(50L, CompleteProductionBatchRequest.builder().build());
                     successCount.incrementAndGet();
                 } catch (BusinessRuleException e) {
                     if ("BATCH_ALREADY_COMPLETED".equals(e.getCode())) {
@@ -321,7 +370,92 @@ class ProductionBatchServiceImplTest {
 
         assertEquals(1, successCount.get());
         assertEquals(1, alreadyCompletedCount.get());
-        assertEquals(new BigDecimal("15.000"), rice.getCurrentStock());
-        assertEquals(new BigDecimal("28.000"), prep.getCurrentStock());
+        assertEquals(0, new BigDecimal("18").compareTo(prep.getCurrentStock()));
+    }
+
+    @Test
+    void completeAndCancel_concurrentRace_onlyOneTransitionSucceeds() throws Exception {
+        Ingredient prep = Ingredient.builder()
+                .id(10L).name("Cơm chín").unit("bát")
+                .ingredientType(IngredientType.PREPARATION)
+                .currentStock(BigDecimal.ZERO).isActive(true).build();
+        Ingredient rice = Ingredient.builder()
+                .id(1L).name("Gạo ST25").unit("kg")
+                .ingredientType(IngredientType.RAW)
+                .currentStock(new BigDecimal("17.000")).isActive(true).build();
+        ProductionBatch batch = ProductionBatch.builder()
+                .id(50L).batchCode("PB-20261212-RACE")
+                .preparation(prep).status(ProductionBatchStatus.IN_PROGRESS)
+                .expectedYield(new BigDecimal("18")).build();
+        ProductionBatchInput input = ProductionBatchInput.builder()
+                .id(200L).batch(batch).ingredient(rice).actualQuantity(new BigDecimal("3.000")).build();
+
+        ReentrantLock dbRowLock = new ReentrantLock();
+        when(productionBatchRepository.findByIdForUpdate(50L)).thenAnswer(inv -> {
+            dbRowLock.lock();
+            return Optional.of(batch);
+        });
+        lenient().when(ingredientRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(prep));
+        lenient().when(productionBatchInputRepository.findIngredientQuantitiesByBatchId(50L))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, new BigDecimal("3.000")}));
+        lenient().when(ingredientRepository.findAllByIdInForUpdate(List.of(1L))).thenReturn(List.of(rice));
+        lenient().when(productionBatchInputRepository.findByBatchIdWithIngredient(50L)).thenReturn(List.of(input));
+        when(productionBatchRepository.save(any(ProductionBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch startGate = new CountDownLatch(1);
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger blockedCount = new AtomicInteger();
+
+        Future<?> f1 = pool.submit(() -> {
+            startGate.await();
+            try {
+                service.completeBatch(50L, CompleteProductionBatchRequest.builder().build());
+                successCount.incrementAndGet();
+            } catch (BusinessRuleException e) {
+                if ("BATCH_CANCELLED".equals(e.getCode())) {
+                    blockedCount.incrementAndGet();
+                }
+            } finally {
+                if (dbRowLock.isHeldByCurrentThread()) {
+                    dbRowLock.unlock();
+                }
+            }
+            return null;
+        });
+
+        Future<?> f2 = pool.submit(() -> {
+            startGate.await();
+            try {
+                service.cancelBatch(50L);
+                successCount.incrementAndGet();
+            } catch (BusinessRuleException e) {
+                if ("BATCH_NOT_CANCELLABLE".equals(e.getCode())) {
+                    blockedCount.incrementAndGet();
+                }
+            } finally {
+                if (dbRowLock.isHeldByCurrentThread()) {
+                    dbRowLock.unlock();
+                }
+            }
+            return null;
+        });
+
+        startGate.countDown();
+        f1.get(5, TimeUnit.SECONDS);
+        f2.get(5, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        assertEquals(1, successCount.get());
+        assertEquals(1, blockedCount.get());
+        // Either COMPLETED (prep=18, rice=17) or CANCELLED (prep=0, rice=20), never both!
+        if (batch.getStatus() == ProductionBatchStatus.COMPLETED) {
+            assertEquals(0, new BigDecimal("18").compareTo(prep.getCurrentStock()));
+            assertEquals(0, new BigDecimal("17.000").compareTo(rice.getCurrentStock()));
+        } else {
+            assertEquals(ProductionBatchStatus.CANCELLED, batch.getStatus());
+            assertEquals(0, BigDecimal.ZERO.compareTo(prep.getCurrentStock()));
+            assertEquals(0, new BigDecimal("20.000").compareTo(rice.getCurrentStock()));
+        }
     }
 }

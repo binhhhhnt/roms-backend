@@ -25,7 +25,6 @@ public class ProductionBatchResponse {
     private String preparationUnit;
     private ProductionBatchStatus status;
     private BigDecimal expectedYield;
-    private BigDecimal actualYield;
     private String note;
     private Long createdById;
     private String createdByName;
