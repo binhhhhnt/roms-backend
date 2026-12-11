@@ -47,7 +47,7 @@ public class ProductionBatchController {
             @Valid @RequestBody CreateProductionBatchRequest request) {
         var response = productionBatchService.createBatch(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Tạo mẻ chế biến thành công", response));
+                .body(ApiResponse.success("Tạo phiếu chế biến thành công", response));
     }
 
     @PutMapping("/{id}")
@@ -56,7 +56,7 @@ public class ProductionBatchController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateProductionBatchRequest request) {
         var response = productionBatchService.updateBatch(id, request);
-        return ResponseEntity.ok(ApiResponse.success("Cập nhật mẻ chế biến thành công", response));
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật phiếu chế biến thành công", response));
     }
 
     @PostMapping("/{id}/complete")
@@ -65,13 +65,13 @@ public class ProductionBatchController {
             @PathVariable Long id,
             @Valid @RequestBody(required = false) CompleteProductionBatchRequest request) {
         var response = productionBatchService.completeBatch(id, request);
-        return ResponseEntity.ok(ApiResponse.success("Hoàn thành mẻ chế biến thành công", response));
+        return ResponseEntity.ok(ApiResponse.success("Hoàn thành phiếu chế biến thành công", response));
     }
 
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAnyRole('OWNER', 'KITCHEN_STAFF')")
     public ResponseEntity<ApiResponse<ProductionBatchResponse>> cancelBatch(@PathVariable Long id) {
         var response = productionBatchService.cancelBatch(id);
-        return ResponseEntity.ok(ApiResponse.success("Đã hủy mẻ chế biến", response));
+        return ResponseEntity.ok(ApiResponse.success("Đã hủy phiếu chế biến", response));
     }
 }

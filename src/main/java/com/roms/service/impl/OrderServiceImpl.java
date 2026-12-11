@@ -298,8 +298,10 @@ public class OrderServiceImpl implements OrderService {
                 ing.setCurrentStock(newBalance);
                 ingredientRepository.save(ing);
 
-                String movementNote = "Đơn #" + savedOrder.getId() + " (" + menuItem.getName() + ") • Bởi: "
-                        + currentUser.getUsername() + " (#" + currentUser.getId() + ")";
+                String movementNote = com.roms.service.StockMovementService.buildNote(
+                        "Đơn #" + savedOrder.getId() + " (" + menuItem.getName() + ")",
+                        com.roms.service.StockMovementService.formatActor(
+                                currentUser.getUsername(), currentUser.getFullName()));
                 StockMovement movement = StockMovement.builder()
                         .ingredient(ing)
                         .movementType(StockMovementType.ORDER_CONSUMPTION)
@@ -418,8 +420,23 @@ public class OrderServiceImpl implements OrderService {
         java.util.Collection<OrderStatus> statuses = status != null
                 ? java.util.List.of(status)
                 : java.util.Arrays.asList(OrderStatus.values());
-        boolean hasSession = session != null && !session.trim().isEmpty();
-        String sessionPattern = hasSession ? "%" + session.trim().toLowerCase() + "%" : "";
+        Long orderIdFilter = null;
+        if (session != null && !session.trim().isEmpty()) {
+            String cleaned = session.trim();
+            if (cleaned.startsWith("#")) {
+                cleaned = cleaned.substring(1).trim();
+            }
+            if (cleaned.matches("\\d+")) {
+                try {
+                    long parsed = Long.parseLong(cleaned);
+                    orderIdFilter = parsed > 0 ? parsed : -1L;
+                } catch (NumberFormatException ex) {
+                    orderIdFilter = -1L;
+                }
+            } else {
+                orderIdFilter = -1L;
+            }
+        }
         java.time.LocalDateTime fromDateTime = fromDate != null
                 ? fromDate.atStartOfDay()
                 : java.time.LocalDateTime.of(1970, 1, 1, 0, 0);
@@ -429,8 +446,7 @@ public class OrderServiceImpl implements OrderService {
 
         org.springframework.data.domain.Page<Order> orderPage = orderRepository.findOrdersPaged(
                 statuses,
-                hasSession,
-                sessionPattern,
+                orderIdFilter,
                 fromDateTime,
                 toDateTime,
                 pageable
@@ -548,8 +564,9 @@ public class OrderServiceImpl implements OrderService {
 
         User canceller = userRepository.findById(currentUser.getId()).orElse(null);
         String reason = request != null ? request.getReason() : null;
-        String cancellerInfo = (canceller != null) ? canceller.getUsername() + " (#" + canceller.getId() + ")"
-                : currentUser.getUsername() + " (#" + currentUser.getId() + ")";
+        String cancellerInfo = (canceller != null)
+                ? com.roms.service.StockMovementService.formatActor(canceller.getUsername(), canceller.getFullName())
+                : com.roms.service.StockMovementService.formatActor(currentUser.getUsername(), currentUser.getFullName());
 
         return executeCancelAndRestore(parentOrder, item, cancelQty, reason, canceller, cancellerInfo, oldItemStatus);
     }
@@ -642,7 +659,7 @@ public class OrderServiceImpl implements OrderService {
         String reason = item.getTerminationReason();
         User canceller = item.getTerminatedBy() != null ? item.getTerminatedBy() : approver;
         String cancellerInfo = (canceller != null)
-                ? canceller.getUsername() + " (#" + canceller.getId() + ")"
+                ? com.roms.service.StockMovementService.formatActor(canceller.getUsername(), canceller.getFullName())
                 : "Bếp duyệt hủy";
 
         item.setCancelRequestStatus(null);
@@ -667,8 +684,9 @@ public class OrderServiceImpl implements OrderService {
         if (cancelQty < currentQty) {
             String itemName = (item.getMenuItem() != null) ? item.getMenuItem().getName() : ("Item #" + item.getId());
             Long parentOrderId = (item.getOrder() != null) ? item.getOrder().getId() : null;
-            String movementNote = "Hoàn kho - Hủy Đơn #" + parentOrderId + " (" + itemName + " x" + cancelQty
-                    + ") • Bởi: " + cancellerInfo;
+            String movementNote = com.roms.service.StockMovementService.buildNote(
+                    "Hoàn kho - Hủy Đơn #" + parentOrderId + " (" + itemName + " x" + cancelQty + ")",
+                    cancellerInfo);
 
             restoreStockForItem(item, cancelQty, currentQty, movementNote);
 
@@ -790,11 +808,14 @@ public class OrderServiceImpl implements OrderService {
      */
     private void cancelAndRestoreItem(OrderItem item, String reason, User canceller) {
         int currentQty = (item.getQuantity() != null && item.getQuantity() > 0) ? item.getQuantity() : 1;
-        String cancellerInfo = (canceller != null) ? canceller.getUsername() + " (#" + canceller.getId() + ")"
+        String cancellerInfo = (canceller != null)
+                ? com.roms.service.StockMovementService.formatActor(canceller.getUsername(), canceller.getFullName())
                 : "Hệ thống";
         String itemName = (item.getMenuItem() != null) ? item.getMenuItem().getName() : ("Item #" + item.getId());
         Long parentOrderId = (item.getOrder() != null) ? item.getOrder().getId() : null;
-        String movementNote = "Hoàn kho - Hủy Đơn #" + parentOrderId + " (" + itemName + ") • Bởi: " + cancellerInfo;
+        String movementNote = com.roms.service.StockMovementService.buildNote(
+                "Hoàn kho - Hủy Đơn #" + parentOrderId + " (" + itemName + ")",
+                cancellerInfo);
 
         restoreStockForItem(item, currentQty, currentQty, movementNote);
 
@@ -1123,7 +1144,8 @@ public class OrderServiceImpl implements OrderService {
 
         // 6. Adjust ingredient stock and record StockMovement (ORDER_RETURN)
         User currentUserEntity = userRepository.findById(currentUser.getId()).orElse(null);
-        String userSnapshot = currentUser.getUsername() + " (#" + currentUser.getId() + ")";
+        String userSnapshot = com.roms.service.StockMovementService.formatActor(
+                currentUser.getUsername(), currentUser.getFullName());
 
         List<OrderItem> itemsToSave = new ArrayList<>();
         List<StockMovement> movementsToSave = new ArrayList<>();
@@ -1157,10 +1179,12 @@ public class OrderServiceImpl implements OrderService {
                 ing.setCurrentStock(newBalance);
 
                 String note = delta > 0
-                        ? "Trả đồ Đơn #" + item.getOrder().getId() + " (" + item.getMenuItem().getName()
-                                + " x" + delta + ") • Bởi: " + userSnapshot
-                        : "Điều chỉnh giảm trả đồ Đơn #" + item.getOrder().getId() + " (" + item.getMenuItem().getName()
-                                + " -" + Math.abs(delta) + ") • Bởi: " + userSnapshot;
+                        ? com.roms.service.StockMovementService.buildNote(
+                                "Trả đồ Đơn #" + item.getOrder().getId() + " (" + item.getMenuItem().getName() + " x" + delta + ")",
+                                userSnapshot)
+                        : com.roms.service.StockMovementService.buildNote(
+                                "Điều chỉnh giảm trả đồ Đơn #" + item.getOrder().getId() + " (" + item.getMenuItem().getName() + " -" + Math.abs(delta) + ")",
+                                userSnapshot);
 
                 movementsToSave.add(StockMovement.builder()
                         .ingredient(ing)

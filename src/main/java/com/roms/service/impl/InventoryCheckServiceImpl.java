@@ -125,11 +125,13 @@ public class InventoryCheckServiceImpl implements InventoryCheckService {
                     reducedIngredientIds.add(ingredient.getId());
                 }
 
-                String reasonText = (itemReq.getReason() != null && !itemReq.getReason().trim().isEmpty())
-                        ? " (" + itemReq.getReason().trim() + ")"
-                        : "";
-                String checkMovementNote = "Kiểm kê #" + savedCheck.getId() + reasonText + " • Bởi: "
-                        + (user != null ? user.getUsername() + " (#" + user.getId() + ")" : "Hệ thống");
+                String actor = user != null
+                        ? StockMovementService.formatActor(user.getUsername(), user.getFullName())
+                        : "Hệ thống";
+                String checkMovementNote = StockMovementService.buildNote(
+                        "Kiểm kê #" + savedCheck.getId(),
+                        actor
+                );
 
                 stockMovementService.recordInventoryAdjustment(
                         ingredient,

@@ -15,6 +15,8 @@ public interface IngredientService {
 
     Page<IngredientResponse> getIngredients(Boolean isActive, IngredientType ingredientType, Pageable pageable);
 
+    Page<IngredientResponse> getIngredients(Boolean isActive, IngredientType ingredientType, String search, Pageable pageable);
+
     IngredientResponse getIngredientById(Long id);
 
     IngredientResponse createIngredient(CreateIngredientRequest request);

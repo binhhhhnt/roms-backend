@@ -91,8 +91,12 @@ public class PurchaseServiceImpl implements PurchaseService {
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<PurchaseItem> savedItems = new ArrayList<>();
-        String creatorInfo = (user != null) ? user.getUsername() + " (#" + user.getId() + ")" : "Hệ thống";
-        String purchaseMovementNote = "Phiếu nhập #" + savedPurchase.getId() + " • Bởi: " + creatorInfo;
+        String creatorInfo = (user != null)
+                ? StockMovementService.formatActor(user.getUsername(), user.getFullName())
+                : "Hệ thống";
+        String purchaseMovementNote = StockMovementService.buildNote(
+                "Phiếu nhập #" + savedPurchase.getId(),
+                creatorInfo);
 
         List<PurchaseItemRequest> sortedItemRequests = request.getItems() != null
                 ? request.getItems().stream()
@@ -111,7 +115,7 @@ public class PurchaseServiceImpl implements PurchaseService {
 
             if (ingredient.getIngredientType() == IngredientType.PREPARATION) {
                 throw new BusinessRuleException("PREPARATION_CANNOT_BE_PURCHASED",
-                        "Bán thành phẩm không thể nhập mua trực tiếp, vui lòng dùng mẻ chế biến: " + ingredient.getName());
+                        "Bán thành phẩm không thể nhập mua trực tiếp, vui lòng dùng phiếu chế biến: " + ingredient.getName());
             }
 
             BigDecimal subtotal = itemReq.getQuantity().multiply(itemReq.getUnitPrice());
@@ -199,11 +203,15 @@ public class PurchaseServiceImpl implements PurchaseService {
         // Record compensating movement if quantity changed
         if (deltaQuantity.compareTo(BigDecimal.ZERO) != 0) {
             UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal().orElse(null);
-            String actorInfo = (currentUser != null) ? currentUser.getUsername() + " (#" + currentUser.getId() + ")" : "Hệ thống";
+            String actorInfo = (currentUser != null)
+                    ? StockMovementService.formatActor(currentUser.getUsername(), currentUser.getFullName())
+                    : "Hệ thống";
             String reasonText = (request.getReason() != null && !request.getReason().trim().isEmpty())
                     ? " (" + request.getReason().trim() + ")"
                     : "";
-            String note = "Điều chỉnh Phiếu nhập #" + purchaseId + reasonText + " • Bởi: " + actorInfo;
+            String note = StockMovementService.buildNote(
+                    "Điều chỉnh Phiếu nhập #" + purchaseId + reasonText,
+                    actorInfo);
 
             stockMovementService.recordPurchase(ingredient, deltaQuantity, item, note);
         }

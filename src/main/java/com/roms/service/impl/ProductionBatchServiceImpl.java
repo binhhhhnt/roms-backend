@@ -182,7 +182,7 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
 
         if (batch.getStatus() != ProductionBatchStatus.IN_PROGRESS) {
             throw new BusinessRuleException("BATCH_NOT_MODIFIABLE",
-                    "Chỉ có thể chỉnh sửa mẻ chế biến đang ở trạng thái IN_PROGRESS");
+                    "Chỉ có thể chỉnh sửa phiếu chế biến đang ở trạng thái IN_PROGRESS");
         }
 
         if (request.getActualYield() != null) {
@@ -218,11 +218,11 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
 
         if (batch.getStatus() == ProductionBatchStatus.COMPLETED) {
             throw new BusinessRuleException("BATCH_ALREADY_COMPLETED",
-                    "Mẻ chế biến này đã được xác nhận hoàn thành trước đó");
+                    "Phiếu chế biến này đã được xác nhận hoàn thành trước đó");
         }
         if (batch.getStatus() == ProductionBatchStatus.CANCELLED) {
             throw new BusinessRuleException("BATCH_CANCELLED",
-                    "Không thể hoàn thành mẻ chế biến đã bị hủy");
+                    "Không thể hoàn thành phiếu chế biến đã bị hủy");
         }
 
         BigDecimal actualYield = (request != null && request.getActualYield() != null)
@@ -230,14 +230,14 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
                 : batch.getActualYield();
         if (actualYield == null || actualYield.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleException("ACTUAL_YIELD_REQUIRED",
-                    "Phải nhập sản lượng thực tế (> 0) khi hoàn thành mẻ chế biến");
+                    "Phải nhập sản lượng thực tế (> 0) khi hoàn thành phiếu chế biến");
         }
 
         // 2. Read input ingredient IDs & quantities without loading Ingredient entities into L1 cache
         List<Object[]> inputRows = productionBatchInputRepository.findIngredientQuantitiesByBatchId(id);
         if (inputRows.isEmpty()) {
             throw new BusinessRuleException("EMPTY_BATCH_INPUTS",
-                    "Mẻ chế biến không có nguyên liệu đầu vào");
+                    "Phiếu chế biến không có nguyên liệu đầu vào");
         }
 
         Map<Long, BigDecimal> qtyByInputId = new LinkedHashMap<>();
@@ -287,13 +287,15 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
         if (!insufficientList.isEmpty()) {
             throw new BusinessRuleException(
                     "INSUFFICIENT_STOCK",
-                    "Không đủ nguyên liệu trong kho để hoàn thành mẻ chế biến",
+                    "Không đủ nguyên liệu trong kho để hoàn thành phiếu chế biến",
                     Map.of("insufficientIngredients", insufficientList)
             );
         }
 
         User completer = resolveCurrentUserOrNull();
-        String actorInfo = completer != null ? completer.getUsername() + " (#" + completer.getId() + ")" : "Hệ thống";
+        String actorInfo = completer != null
+                ? StockMovementService.formatActor(completer.getUsername(), completer.getFullName())
+                : "Hệ thống";
         Ingredient preparation = lockedMap.get(prepId);
 
         // 5. Deduct inputs and record PRODUCTION_CONSUMPTION
@@ -304,7 +306,9 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
             inputIng.setCurrentStock(newBalance);
             ingredientRepository.save(inputIng);
 
-            String note = "Xuất nấu mẻ " + batch.getBatchCode() + " (" + preparation.getName() + ") • Bởi: " + actorInfo;
+            String note = StockMovementService.buildNote(
+                    "Xuất chế biến " + batch.getBatchCode() + " (" + preparation.getName() + ")",
+                    actorInfo);
             stockMovementService.recordProductionConsumption(inputIng, consumed.negate(), batch, note);
         }
 
@@ -314,7 +318,9 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
         preparation.setCurrentStock(prepNewStock);
         ingredientRepository.save(preparation);
 
-        String outputNote = "Thành phẩm mẻ " + batch.getBatchCode() + " (" + preparation.getName() + ") • Bởi: " + actorInfo;
+        String outputNote = StockMovementService.buildNote(
+                "Thành phẩm phiếu " + batch.getBatchCode() + " (" + preparation.getName() + ")",
+                actorInfo);
         stockMovementService.recordProductionOutput(preparation, actualYield, batch, outputNote);
 
         // 7. Persist updated batch inputs (if changed) & mark batch COMPLETED
@@ -353,7 +359,7 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
 
         if (batch.getStatus() != ProductionBatchStatus.IN_PROGRESS) {
             throw new BusinessRuleException("BATCH_NOT_CANCELLABLE",
-                    "Chỉ có thể hủy mẻ chế biến đang ở trạng thái IN_PROGRESS");
+                    "Chỉ có thể hủy phiếu chế biến đang ở trạng thái IN_PROGRESS");
         }
 
         batch.setStatus(ProductionBatchStatus.CANCELLED);
@@ -377,12 +383,12 @@ public class ProductionBatchServiceImpl implements ProductionBatchService {
             }
             if (result.put(ingId, req.getActualQuantity()) != null) {
                 throw new BusinessRuleException("DUPLICATE_BATCH_INPUT",
-                        "Nguyên liệu bị trùng lặp trong mẻ chế biến: #" + ingId);
+                        "Nguyên liệu bị trùng lặp trong phiếu chế biến: #" + ingId);
             }
         }
         if (result.size() != allowedIngredientIds.size()) {
             throw new BusinessRuleException("MISSING_RECIPE_INPUTS",
-                    "Mẻ chế biến phải bao gồm đầy đủ tất cả nguyên liệu trong công thức");
+                    "Phiếu chế biến phải bao gồm đầy đủ tất cả nguyên liệu trong công thức");
         }
         return result;
     }

@@ -36,8 +36,9 @@ public class IngredientController {
     public ResponseEntity<ApiResponse<PageResponse<IngredientResponse>>> getIngredients(
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(required = false) IngredientType ingredientType,
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "name", direction = Sort.Direction.ASC) Pageable pageable) {
-        var page = ingredientService.getIngredients(isActive, ingredientType, pageable);
+        var page = ingredientService.getIngredients(isActive, ingredientType, search, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.from(page)));
     }
 

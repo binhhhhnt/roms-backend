@@ -37,22 +37,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                     "LEFT JOIN FETCH o.serviceSession s " +
                     "LEFT JOIN FETCH s.table " +
                     "WHERE o.status IN :statuses " +
-                    "AND (:hasSession = false OR LOWER(s.sessionCode) LIKE :sessionPattern " +
-                    "     OR CAST(s.id AS string) LIKE :sessionPattern) " +
+                    "AND (:orderId IS NULL OR o.id = :orderId) " +
                     "AND o.createdAt >= :fromDateTime " +
                     "AND o.createdAt < :toDateTime",
             countQuery = "SELECT COUNT(o) FROM Order o " +
-                    "LEFT JOIN o.serviceSession s " +
                     "WHERE o.status IN :statuses " +
-                    "AND (:hasSession = false OR LOWER(s.sessionCode) LIKE :sessionPattern " +
-                    "     OR CAST(s.id AS string) LIKE :sessionPattern) " +
+                    "AND (:orderId IS NULL OR o.id = :orderId) " +
                     "AND o.createdAt >= :fromDateTime " +
                     "AND o.createdAt < :toDateTime"
     )
     Page<Order> findOrdersPaged(
             @Param("statuses") Collection<OrderStatus> statuses,
-            @Param("hasSession") boolean hasSession,
-            @Param("sessionPattern") String sessionPattern,
+            @Param("orderId") Long orderId,
             @Param("fromDateTime") LocalDateTime fromDateTime,
             @Param("toDateTime") LocalDateTime toDateTime,
             Pageable pageable);
