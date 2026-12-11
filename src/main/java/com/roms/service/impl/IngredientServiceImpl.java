@@ -45,24 +45,25 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     @Transactional(readOnly = true)
     public Page<IngredientResponse> getIngredients(Boolean isActive, IngredientType ingredientType, Pageable pageable) {
-        Page<Ingredient> page;
-        if (isActive != null && ingredientType != null) {
-            page = ingredientRepository.findByIsActiveAndIngredientType(isActive, ingredientType, pageable);
-        } else if (ingredientType != null) {
-            page = ingredientRepository.findByIngredientType(ingredientType, pageable);
-        } else if (isActive != null) {
-            page = ingredientRepository.findByIsActive(isActive, pageable);
-        } else {
-            page = ingredientRepository.findAll(pageable);
-        }
-        return page.map(ingredientMapper::toResponse);
+        return getIngredients(isActive, ingredientType, null, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<IngredientResponse> getIngredients(Boolean isActive, IngredientType ingredientType, String search,
+            Pageable pageable) {
+        boolean hasSearch = search != null && !search.trim().isEmpty();
+        String searchPattern = hasSearch ? "%" + search.trim().toLowerCase() + "%" : "";
+        return ingredientRepository.searchIngredients(isActive, ingredientType, hasSearch, searchPattern, pageable)
+                .map(ingredientMapper::toResponse);
     }
 
     @Override
     @Transactional(readOnly = true)
     public IngredientResponse getIngredientById(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND",
+                        "Ingredient not found with id: " + id));
         return ingredientMapper.toResponse(ingredient);
     }
 
@@ -83,7 +84,8 @@ public class IngredientServiceImpl implements IngredientService {
 
         Ingredient ingredient = ingredientMapper.toEntity(request);
         Ingredient saved = ingredientRepository.save(ingredient);
-        log.info("Created ingredient id={}, name={}, type={}", saved.getId(), saved.getName(), saved.getIngredientType());
+        log.info("Created ingredient id={}, name={}, type={}", saved.getId(), saved.getName(),
+                saved.getIngredientType());
         return ingredientMapper.toResponse(saved);
     }
 
@@ -121,7 +123,8 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse updateIngredient(Long id, UpdateIngredientRequest request) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND",
+                        "Ingredient not found with id: " + id));
 
         IngredientType type = ingredient.getIngredientType() != null
                 ? ingredient.getIngredientType()
@@ -173,13 +176,15 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse deactivateIngredient(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND",
+                        "Ingredient not found with id: " + id));
 
         if (!Boolean.TRUE.equals(ingredient.getIsActive())) {
             return ingredientMapper.toResponse(ingredient);
         }
 
-        // Rule: Do not allow deactivating if used in recipes of non-DISCONTINUED menu items
+        // Rule: Do not allow deactivating if used in recipes of non-DISCONTINUED menu
+        // items
         boolean inUseInActiveMenuItems = recipeItemRepository.existsByIngredientIdAndMenuItemStatusNot(
                 id, MenuItemStatus.DISCONTINUED);
         if (inUseInActiveMenuItems) {
@@ -197,7 +202,8 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     public IngredientResponse activateIngredient(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND", "Ingredient not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND",
+                        "Ingredient not found with id: " + id));
 
         if (Boolean.TRUE.equals(ingredient.getIsActive())) {
             return ingredientMapper.toResponse(ingredient);

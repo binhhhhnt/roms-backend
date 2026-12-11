@@ -243,10 +243,23 @@ class IngredientServiceTest {
     @DisplayName("Get ingredients with pagination and isActive filter")
     void getIngredients_Filtered() {
         Pageable pageable = PageRequest.of(0, 10);
-        when(ingredientRepository.findByIsActive(eq(true), eq(pageable)))
+        when(ingredientRepository.searchIngredients(eq(true), isNull(), eq(false), eq(""), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(beef)));
 
         Page<IngredientResponse> result = ingredientService.getIngredients(true, pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getName()).isEqualTo("Thịt bò");
+    }
+
+    @Test
+    @DisplayName("Get ingredients with search normalizes whitespace and delegates to repository")
+    void getIngredients_WithSearch_NormalizesWhitespace() {
+        Pageable pageable = PageRequest.of(0, 10);
+        when(ingredientRepository.searchIngredients(eq(true), isNull(), eq(true), eq("%bò%"), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(beef)));
+
+        Page<IngredientResponse> result = ingredientService.getIngredients(true, null, "  bò  ", pageable);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getName()).isEqualTo("Thịt bò");

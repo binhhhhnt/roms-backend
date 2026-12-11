@@ -31,4 +31,30 @@ public interface StockMovementService {
                                          ProductionBatch productionBatch, String note);
 
     Page<StockMovementResponse> getMovements(Long ingredientId, StockMovementType movementType, Pageable pageable);
+
+    static String formatActor(String username, String fullName) {
+        if (username == null || username.isBlank()) {
+            return "Hệ thống";
+        }
+        String cleanUsername = username.trim();
+        if (fullName != null && !fullName.isBlank()) {
+            return cleanUsername + " (" + fullName.trim() + ")";
+        }
+        return cleanUsername;
+    }
+
+    static String buildNote(String prefix, String actor) {
+        String safePrefix = prefix != null ? prefix : "";
+        String suffix = " • Bởi: " + (actor != null && !actor.isBlank() ? actor : "Hệ thống");
+        int maxPrefixLen = 255 - suffix.length();
+        if (maxPrefixLen <= 0) {
+            return suffix.length() > 255 ? suffix.substring(0, 255) : suffix;
+        }
+        if (safePrefix.length() > maxPrefixLen) {
+            String ellipsis = "...";
+            int cut = Math.max(0, maxPrefixLen - ellipsis.length());
+            return safePrefix.substring(0, cut) + ellipsis + suffix;
+        }
+        return safePrefix + suffix;
+    }
 }

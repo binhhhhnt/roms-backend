@@ -34,8 +34,8 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     @Query("""
             select c from Category c
             where c.isDeleted = false
-              and (:search is null or lower(c.name) like lower(concat('%', :search, '%'))
-                   or lower(coalesce(c.description, '')) like lower(concat('%', :search, '%')))
+              and (:search is null or lower(c.name) like lower(concat('%', cast(:search as string), '%'))
+                   or lower(coalesce(c.description, '')) like lower(concat('%', cast(:search as string), '%')))
               and (:isActive is null or c.isActive = :isActive)
             """)
     Page<Category> searchCategories(@Param("search") String search,

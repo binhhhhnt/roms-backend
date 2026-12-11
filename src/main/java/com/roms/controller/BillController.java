@@ -37,7 +37,7 @@ public class BillController {
     }
 
     @PostMapping("/sessions/{sessionId}/checkout")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<BillResponse>> checkout(
             @PathVariable Long sessionId,
             @Valid @RequestBody CheckoutBillRequest request) {
@@ -47,21 +47,21 @@ public class BillController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<BillResponse>> getBillById(@PathVariable Long id) {
         BillResponse response = billService.getBillById(id);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin hóa đơn thành công", response));
     }
 
     @GetMapping("/sessions/{sessionId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<BillResponse>> getBillBySessionId(@PathVariable Long sessionId) {
         BillResponse response = billService.getBillBySessionId(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin hóa đơn theo phiên thành công", response));
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF', 'SERVICE_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<Page<BillResponse>>> getBills(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
@@ -72,7 +72,7 @@ public class BillController {
     }
 
     @PostMapping("/{id}/print")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<Void>> printBill(
             @PathVariable Long id,
             @RequestBody(required = false) PrintTargetRequest request) {
@@ -84,7 +84,7 @@ public class BillController {
     }
 
     @PostMapping("/sessions/{sessionId}/print-proforma")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
     public ResponseEntity<ApiResponse<Void>> printProforma(
             @PathVariable Long sessionId,
             @RequestBody(required = false) ProformaPrintRequest request) {

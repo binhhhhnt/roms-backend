@@ -37,6 +37,21 @@ public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
 
     Page<Ingredient> findByIsActiveAndIngredientType(Boolean isActive, IngredientType ingredientType, Pageable pageable);
 
+    @Query("""
+            SELECT i FROM Ingredient i
+            WHERE (:isActive IS NULL OR i.isActive = :isActive)
+              AND (:ingredientType IS NULL OR i.ingredientType = :ingredientType)
+              AND (:hasSearch = false
+                   OR LOWER(i.name) LIKE :searchPattern
+                   OR LOWER(i.unit) LIKE :searchPattern)
+            """)
+    Page<Ingredient> searchIngredients(
+            @Param("isActive") Boolean isActive,
+            @Param("ingredientType") IngredientType ingredientType,
+            @Param("hasSearch") boolean hasSearch,
+            @Param("searchPattern") String searchPattern,
+            Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM Ingredient i WHERE i.id = :id")
     Optional<Ingredient> findByIdForUpdate(@Param("id") Long id);
