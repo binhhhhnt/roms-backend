@@ -157,7 +157,7 @@ class OrderConcurrencyIntegrationTest {
     void concurrentOrdersCompeteForLimitedStock_pessimisticLockEnsuresIntegrity() throws Exception {
         // Create an ingredient with stock = 1.000 kg
         Ingredient limitedIngredient = ingredientRepository.save(Ingredient.builder()
-                .name("Tôm Hùm Thử Nghiệm Concurrency")
+                .name("Tôm Hùm Thử Nghiệm Concurrency " + java.util.UUID.randomUUID().toString().substring(0, 6))
                 .unit("kg")
                 .currentStock(BigDecimal.valueOf(1.000))
                 .minimumStock(BigDecimal.ZERO)

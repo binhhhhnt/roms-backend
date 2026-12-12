@@ -65,30 +65,12 @@ public class BillServiceImpl implements BillService {
                         throw new BusinessRuleException("Service session is not ACTIVE", "SESSION_NOT_ACTIVE");
                 }
 
-                if (qrOrderRequestRepository.existsByServiceSessionIdAndStatus(
-                                sessionId, QrOrderRequestStatus.PENDING_CONFIRMATION)) {
-                        throw new BusinessRuleException(
-                                        "Table still has QR order requests pending confirmation. Please confirm or cancel before checkout.",
-                                        "PENDING_QR_ORDERS_EXIST");
-                }
-
                 List<OrderItem> allItems = orderItemRepository.findAllBySessionIdWithMenuItem(sessionId);
 
-                // Precondition check: all non-cancelled order items must be COMPLETED
-                boolean hasUnfinished = allItems.stream()
-                                .anyMatch(i -> i.getStatus() == OrderItemStatus.PENDING
-                                                || i.getStatus() == OrderItemStatus.COOKING
-                                                || i.getStatus() == OrderItemStatus.READY);
-                if (hasUnfinished) {
-                        throw new BusinessRuleException(
-                                        "Table still has items pending preparation or serving. Please complete or cancel them before checkout.",
-                                        "SESSION_HAS_UNFINISHED_ITEMS");
-                }
-
-                // Filter effective completed items minus already-billed quantities
+                // Include all non-cancelled items in kitchen (PENDING/COOKING/READY/COMPLETED) minus returned/billed quantities
                 Map<Long, Integer> billedQtyMap = getBilledQtyMap(sessionId);
                 List<BillPreviewItemDto> previewItems = allItems.stream()
-                                .filter(i -> i.getStatus() == OrderItemStatus.COMPLETED)
+                                .filter(i -> i.getStatus() != OrderItemStatus.CANCELLED)
                                 .map(i -> {
                                         int returnedQty = i.getReturnedQuantity() != null ? i.getReturnedQuantity() : 0;
                                         int effectiveQty = (i.getQuantity() != null ? i.getQuantity() : 0)
