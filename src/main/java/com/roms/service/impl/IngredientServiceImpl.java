@@ -17,6 +17,7 @@ import com.roms.security.SecurityUtils;
 import com.roms.service.IngredientService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -83,10 +84,15 @@ public class IngredientServiceImpl implements IngredientService {
         }
 
         Ingredient ingredient = ingredientMapper.toEntity(request);
-        Ingredient saved = ingredientRepository.save(ingredient);
-        log.info("Created ingredient id={}, name={}, type={}", saved.getId(), saved.getName(),
-                saved.getIngredientType());
-        return ingredientMapper.toResponse(saved);
+        try {
+            Ingredient saved = ingredientRepository.saveAndFlush(ingredient);
+            log.info("Created ingredient id={}, name={}, type={}", saved.getId(), saved.getName(),
+                    saved.getIngredientType());
+            return ingredientMapper.toResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
+                    "Ingredient with name '" + trimmedName + "' already exists");
+        }
     }
 
     @Override
@@ -114,9 +120,14 @@ public class IngredientServiceImpl implements IngredientService {
                             + ". Vui lòng bỏ chọn các dòng này rồi xác nhận lại.");
         }
         var ingredients = requests.stream().map(ingredientMapper::toEntity).toList();
-        var saved = ingredientRepository.saveAllAndFlush(ingredients);
-        log.info("Imported {} ingredients", saved.size());
-        return saved.stream().map(ingredientMapper::toResponse).toList();
+        try {
+            var saved = ingredientRepository.saveAllAndFlush(ingredients);
+            log.info("Imported {} ingredients", saved.size());
+            return saved.stream().map(ingredientMapper::toResponse).toList();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
+                    "Nguyên liệu đã tồn tại trong hệ thống, vui lòng kiểm tra lại.");
+        }
     }
 
     @Override
@@ -145,9 +156,14 @@ public class IngredientServiceImpl implements IngredientService {
             ingredient.setExpectedYield(request.getExpectedYield());
         }
 
-        Ingredient updated = ingredientRepository.save(ingredient);
-        log.info("Updated ingredient id={}", updated.getId());
-        return ingredientMapper.toResponse(updated);
+        try {
+            Ingredient updated = ingredientRepository.saveAndFlush(ingredient);
+            log.info("Updated ingredient id={}", updated.getId());
+            return ingredientMapper.toResponse(updated);
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
+                    "Ingredient with name '" + trimmedName + "' already exists");
+        }
     }
 
     private void validatePreparationWritePermission(IngredientType type) {
