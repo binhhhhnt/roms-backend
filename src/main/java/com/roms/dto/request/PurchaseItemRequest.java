@@ -24,7 +24,7 @@ public class PurchaseItemRequest {
     @DecimalMin(value = "0.001", message = "Quantity must be greater than 0")
     private BigDecimal quantity;
 
-    @NotNull(message = "Unit price must not be null")
-    @DecimalMin(value = "0", message = "Unit price must be >= 0")
-    private BigDecimal unitPrice;
+    @NotNull(message = "Subtotal must not be null")
+    @DecimalMin(value = "0", message = "Subtotal must be >= 0")
+    private BigDecimal subtotal;
 }

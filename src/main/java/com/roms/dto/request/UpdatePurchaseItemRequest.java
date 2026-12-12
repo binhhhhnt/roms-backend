@@ -19,13 +19,13 @@ import java.math.BigDecimal;
 public class UpdatePurchaseItemRequest {
 
     @NotNull(message = "Quantity must not be null")
-    @DecimalMin(value = "0.001", message = "Quantity must be greater than 0")
+    @DecimalMin(value = "0", message = "Quantity must be >= 0")
     private BigDecimal quantity;
 
-    @NotNull(message = "Unit price must not be null")
-    @DecimalMin(value = "0", message = "Unit price must be >= 0")
-    private BigDecimal unitPrice;
+    @NotNull(message = "Subtotal must not be null")
+    @DecimalMin(value = "0", message = "Subtotal must be >= 0")
+    private BigDecimal subtotal;
 
-    @Size(max = 255, message = "Reason must not exceed 255 characters")
+    @Size(max = 1000, message = "Reason must not exceed 1000 characters")
     private String reason;
 }

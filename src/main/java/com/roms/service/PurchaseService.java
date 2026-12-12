@@ -1,5 +1,6 @@
 package com.roms.service;
 
+import com.roms.dto.request.CancelPurchaseRequest;
 import com.roms.dto.request.CreatePurchaseRequest;
 import com.roms.dto.request.UpdatePurchaseItemRequest;
 import com.roms.dto.response.PurchaseDetailResponse;
@@ -18,4 +19,6 @@ public interface PurchaseService {
     PurchaseDetailResponse createPurchase(CreatePurchaseRequest request, Long userId);
 
     PurchaseDetailResponse correctPurchaseItem(Long purchaseId, Long itemId, UpdatePurchaseItemRequest request);
+
+    PurchaseDetailResponse cancelPurchase(Long id, CancelPurchaseRequest request, Long userId);
 }

@@ -83,7 +83,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa thông tin chi tiết phiên
      */
     @GetMapping("/{sessionId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'TABLE_ACCOUNT')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'INVENTORY_STAFF', 'TABLE_ACCOUNT')")
     public ResponseEntity<ApiResponse<ServiceSessionResponse>> getSessionById(@PathVariable Long sessionId) {
         ServiceSessionResponse session = sessionService.getSessionById(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Service session retrieved successfully", session));
@@ -101,7 +101,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa PageResponse danh sách phiên
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'INVENTORY_STAFF')")
     public ResponseEntity<ApiResponse<PageResponse<ServiceSessionResponse>>> getSessions(
             @RequestParam(required = false) Long tableId,
             @RequestParam(required = false) ServiceSessionStatus status,
@@ -165,7 +165,7 @@ public class ServiceSessionController {
      * @return ResponseEntity bọc ApiResponse chứa danh sách lịch sử chuyển bàn phân trang
      */
     @GetMapping("/{sessionId}/transfers")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'INVENTORY_STAFF')")
     public ResponseEntity<ApiResponse<PageResponse<TableTransferHistoryResponse>>> getTransferHistory(
             @PathVariable Long sessionId,
             @RequestParam(defaultValue = "0") int page,
@@ -182,7 +182,7 @@ public class ServiceSessionController {
      * Lấy danh sách các món bán trực tiếp (bia, rượu, nước ngọt đóng chai...) của phiên phục vụ để kiểm đồ.
      */
     @GetMapping("/{sessionId}/direct-sale-items")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'INVENTORY_STAFF')")
     public ResponseEntity<ApiResponse<List<DirectSaleItemDto>>> getDirectSaleItems(@PathVariable Long sessionId) {
         List<DirectSaleItemDto> items = orderService.getSessionDirectSaleItems(sessionId);
         return ResponseEntity.ok(ApiResponse.success("Direct sale items retrieved successfully", items));

@@ -26,9 +26,6 @@ public class KitchenStation {
     @Column(name = "code", nullable = false, unique = true, length = 50)
     private String code;
 
-    @Column(name = "printer_name", length = 255)
-    private String printerName;
-
     @Column(name = "is_default", nullable = false)
     @Builder.Default
     private Boolean isDefault = false;

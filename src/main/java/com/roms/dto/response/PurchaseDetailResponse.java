@@ -24,6 +24,11 @@ public class PurchaseDetailResponse {
     private Long createdById;
     private String createdByName;
     private String note;
+    private String status;
+    private LocalDateTime cancelledAt;
+    private Long cancelledById;
+    private String cancelledByName;
+    private String cancelReason;
     private List<PurchaseItemResponse> items;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

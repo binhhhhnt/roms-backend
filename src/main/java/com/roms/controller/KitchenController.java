@@ -82,9 +82,10 @@ public class KitchenController {
             @PathVariable("id") Long id,
             @RequestParam(name = "stationIds", required = false) List<Long> stationIds,
             @RequestBody(required = false) PrintTargetRequest request) {
+        String agentId = request != null ? request.getAgentId() : null;
         String printerName = request != null ? request.getPrinterName() : null;
         String paperSize = request != null ? request.getPaperSize() : null;
-        kitchenService.printReadyTicket(id, stationIds, printerName, paperSize);
+        kitchenService.printReadyTicket(id, stationIds, agentId, printerName, paperSize);
         return ResponseEntity.ok(ApiResponse.success("Ready ticket print job dispatched", null));
     }
 
@@ -94,9 +95,10 @@ public class KitchenController {
             @PathVariable("id") Long id,
             @RequestParam(name = "stationIds", required = false) List<Long> stationIds,
             @RequestBody(required = false) PrintTargetRequest request) {
+        String agentId = request != null ? request.getAgentId() : null;
         String printerName = request != null ? request.getPrinterName() : null;
         String paperSize = request != null ? request.getPaperSize() : null;
-        kitchenService.printOrderTicket(id, stationIds, printerName, paperSize);
+        kitchenService.printOrderTicket(id, stationIds, agentId, printerName, paperSize);
         return ResponseEntity.ok(ApiResponse.success("Order ticket print job dispatched", null));
     }
 

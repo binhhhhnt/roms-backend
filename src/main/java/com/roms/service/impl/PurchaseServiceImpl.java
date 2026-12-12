@@ -1,5 +1,6 @@
 package com.roms.service.impl;
 
+import com.roms.dto.request.CancelPurchaseRequest;
 import com.roms.dto.request.CreatePurchaseRequest;
 import com.roms.dto.request.PurchaseItemRequest;
 import com.roms.dto.request.UpdatePurchaseItemRequest;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -118,7 +120,7 @@ public class PurchaseServiceImpl implements PurchaseService {
                         "Bán thành phẩm không thể nhập mua trực tiếp, vui lòng dùng phiếu chế biến: " + ingredient.getName());
             }
 
-            BigDecimal subtotal = itemReq.getQuantity().multiply(itemReq.getUnitPrice());
+            BigDecimal subtotal = itemReq.getSubtotal();
             totalAmount = totalAmount.add(subtotal);
 
             // Increase stock
@@ -132,7 +134,6 @@ public class PurchaseServiceImpl implements PurchaseService {
                     .purchase(savedPurchase)
                     .ingredient(ingredient)
                     .quantity(itemReq.getQuantity())
-                    .unitPrice(itemReq.getUnitPrice())
                     .subtotal(subtotal)
                     .build();
             PurchaseItem savedItem = purchaseItemRepository.save(purchaseItem);
@@ -158,8 +159,13 @@ public class PurchaseServiceImpl implements PurchaseService {
     @Override
     @Transactional
     public PurchaseDetailResponse correctPurchaseItem(Long purchaseId, Long itemId, UpdatePurchaseItemRequest request) {
-        Purchase purchase = purchaseRepository.findById(purchaseId)
+        Purchase purchase = purchaseRepository.findByIdWithPessimisticLock(purchaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_NOT_FOUND", "Purchase not found with id: " + purchaseId));
+
+        if (purchase.getCancelledAt() != null) {
+            throw new BusinessRuleException("PURCHASE_ALREADY_CANCELLED",
+                    "Phiếu nhập đã bị hủy, không thể điều chỉnh.");
+        }
 
         PurchaseItem item = purchaseItemRepository.findByIdAndPurchaseId(itemId, purchaseId)
                 .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_ITEM_NOT_FOUND", "Purchase item not found with id: " + itemId + " in purchase: " + purchaseId));
@@ -170,7 +176,7 @@ public class PurchaseServiceImpl implements PurchaseService {
         BigDecimal oldQuantity = item.getQuantity();
         BigDecimal oldSubtotal = item.getSubtotal();
         BigDecimal newQuantity = request.getQuantity();
-        BigDecimal newUnitPrice = request.getUnitPrice();
+        BigDecimal newSubtotal = request.getSubtotal();
         BigDecimal deltaQuantity = newQuantity.subtract(oldQuantity);
 
         // Adjust stock balance
@@ -188,12 +194,14 @@ public class PurchaseServiceImpl implements PurchaseService {
         ingredientRepository.save(ingredient);
 
         // Update purchase item
-        BigDecimal newSubtotal = newQuantity.multiply(newUnitPrice);
         BigDecimal deltaSubtotal = newSubtotal.subtract(oldSubtotal);
 
         item.setQuantity(newQuantity);
-        item.setUnitPrice(newUnitPrice);
         item.setSubtotal(newSubtotal);
+        String trimmedReason = request.getReason() != null ? request.getReason().trim() : "";
+        if (!trimmedReason.isEmpty()) {
+            item.setAdjustmentReason(trimmedReason);
+        }
         purchaseItemRepository.save(item);
 
         // Update purchase total amount
@@ -219,6 +227,70 @@ public class PurchaseServiceImpl implements PurchaseService {
         List<PurchaseItem> items = purchaseItemRepository.findByPurchaseIdOrderByIdAsc(purchaseId);
         log.info("Corrected purchase item id={} in purchase id={}, deltaQty={}, deltaSubtotal={}",
                 itemId, purchaseId, deltaQuantity, deltaSubtotal);
+        return purchaseMapper.toDetailResponse(purchase, items);
+    }
+
+    @Override
+    @Transactional
+    public PurchaseDetailResponse cancelPurchase(Long id, CancelPurchaseRequest request, Long userId) {
+        Purchase purchase = purchaseRepository.findByIdWithPessimisticLock(id)
+                .orElseThrow(() -> new ResourceNotFoundException("PURCHASE_NOT_FOUND", "Purchase not found with id: " + id));
+
+        if (purchase.getCancelledAt() != null) {
+            throw new BusinessRuleException("PURCHASE_ALREADY_CANCELLED",
+                    "Phiếu nhập này đã bị hủy trước đó.");
+        }
+
+        User actor = null;
+        if (userId != null) {
+            actor = userRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
+        }
+
+        String trimmedReason = request.getCancelReason().trim();
+        String actorInfo = (actor != null)
+                ? StockMovementService.formatActor(actor.getUsername(), actor.getFullName())
+                : "Hệ thống";
+        String movementNote = StockMovementService.buildNote(
+                "Hủy Phiếu nhập #" + id,
+                actorInfo);
+
+        List<PurchaseItem> items = purchaseItemRepository.findByPurchaseIdOrderByIdAsc(id);
+        List<PurchaseItem> sortedItems = items.stream()
+                .sorted(Comparator.comparing(item -> item.getIngredient().getId()))
+                .toList();
+
+        for (PurchaseItem item : sortedItems) {
+            if (item.getQuantity() == null || item.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+            Ingredient ingredient = ingredientRepository.findByIdWithPessimisticLock(item.getIngredient().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("INGREDIENT_NOT_FOUND",
+                            "Ingredient not found with id: " + item.getIngredient().getId()));
+
+            BigDecimal currentStock = ingredient.getCurrentStock() != null
+                    ? ingredient.getCurrentStock()
+                    : BigDecimal.ZERO;
+            BigDecimal newStock = currentStock.subtract(item.getQuantity());
+
+            if (newStock.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessRuleException("INSUFFICIENT_STOCK",
+                        "Không thể hủy phiếu nhập vì tồn kho hiện tại của " + ingredient.getName()
+                                + " (" + currentStock + ") không đủ để hoàn lại " + item.getQuantity() + ".");
+            }
+
+            ingredient.setCurrentStock(newStock);
+            ingredientRepository.save(ingredient);
+
+            stockMovementService.recordPurchase(ingredient, item.getQuantity().negate(), item, movementNote);
+        }
+
+        purchase.setCancelledAt(LocalDateTime.now());
+        purchase.setCancelledBy(actor);
+        purchase.setCancelReason(trimmedReason);
+        purchaseRepository.save(purchase);
+
+        log.info("Cancelled purchase id={} by userId={}, reason={}", id, userId, trimmedReason);
         return purchaseMapper.toDetailResponse(purchase, items);
     }
 }

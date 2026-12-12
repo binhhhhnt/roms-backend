@@ -19,13 +19,19 @@ public class PurchaseItem {
     }
 
     public PurchaseItem(Long id, Purchase purchase, Ingredient ingredient, BigDecimal quantity,
-                        BigDecimal unitPrice, BigDecimal subtotal, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                        BigDecimal subtotal, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this(id, purchase, ingredient, quantity, subtotal, null, createdAt, updatedAt);
+    }
+
+    public PurchaseItem(Long id, Purchase purchase, Ingredient ingredient, BigDecimal quantity,
+                        BigDecimal subtotal, String adjustmentReason,
+                        LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
         this.purchase = purchase;
         this.ingredient = ingredient;
         this.quantity = quantity;
-        this.unitPrice = unitPrice;
         this.subtotal = subtotal;
+        this.adjustmentReason = adjustmentReason;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -45,11 +51,11 @@ public class PurchaseItem {
     @Column(name = "quantity", nullable = false, precision = 12, scale = 3)
     private BigDecimal quantity;
 
-    @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
-    private BigDecimal unitPrice;
-
     @Column(name = "subtotal", nullable = false, precision = 14, scale = 2)
     private BigDecimal subtotal;
+
+    @Column(name = "adjustment_reason", length = 1000)
+    private String adjustmentReason;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

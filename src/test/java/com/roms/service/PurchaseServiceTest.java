@@ -1,5 +1,6 @@
 package com.roms.service;
 
+import com.roms.dto.request.CancelPurchaseRequest;
 import com.roms.dto.request.CreatePurchaseRequest;
 import com.roms.dto.request.PurchaseItemRequest;
 import com.roms.dto.request.UpdatePurchaseItemRequest;
@@ -33,6 +34,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,7 +76,7 @@ class PurchaseServiceTest {
         beef.setIsActive(false);
         var request = CreatePurchaseRequest.builder().purchaseDate(LocalDate.now())
                 .items(List.of(PurchaseItemRequest.builder().ingredientId(10L)
-                        .quantity(BigDecimal.ONE).unitPrice(BigDecimal.TEN).build())).build();
+                        .quantity(BigDecimal.ONE).subtotal(BigDecimal.TEN).build())).build();
         when(purchaseRepository.save(any(Purchase.class))).thenAnswer(inv -> inv.getArgument(0));
         when(ingredientRepository.findByIdWithPessimisticLock(10L)).thenReturn(Optional.of(beef));
 
@@ -112,7 +114,7 @@ class PurchaseServiceTest {
                         PurchaseItemRequest.builder()
                                 .ingredientId(10L)
                                 .quantity(new BigDecimal("15.000"))
-                                .unitPrice(new BigDecimal("250000.00"))
+                                .subtotal(new BigDecimal("3750000.00"))
                                 .build()
                 ))
                 .build();
@@ -138,7 +140,6 @@ class PurchaseServiceTest {
 
         var item = response.getItems().get(0);
         assertThat(item.getQuantity()).isEqualByComparingTo(new BigDecimal("15.000"));
-        assertThat(item.getUnitPrice()).isEqualByComparingTo(new BigDecimal("250000.00"));
         assertThat(item.getSubtotal()).isEqualByComparingTo(new BigDecimal("3750000.00"));
 
         // Stock increased from 20 to 35
@@ -168,17 +169,16 @@ class PurchaseServiceTest {
                 .purchase(purchase)
                 .ingredient(beef)
                 .quantity(new BigDecimal("20.000"))
-                .unitPrice(new BigDecimal("250000.00"))
                 .subtotal(new BigDecimal("5000000.00"))
                 .build();
 
         UpdatePurchaseItemRequest updateReq = UpdatePurchaseItemRequest.builder()
                 .quantity(new BigDecimal("25.000"))
-                .unitPrice(new BigDecimal("250000.00"))
+                .subtotal(new BigDecimal("6250000.00"))
                 .reason("Giao thêm 5kg")
                 .build();
 
-        when(purchaseRepository.findById(100L)).thenReturn(Optional.of(purchase));
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
         when(purchaseItemRepository.findByIdAndPurchaseId(200L, 100L)).thenReturn(Optional.of(item));
         when(ingredientRepository.findByIdWithPessimisticLock(10L)).thenReturn(Optional.of(beef));
         when(purchaseItemRepository.findByPurchaseIdOrderByIdAsc(100L)).thenReturn(List.of(item));
@@ -216,18 +216,17 @@ class PurchaseServiceTest {
                 .purchase(purchase)
                 .ingredient(beef)
                 .quantity(new BigDecimal("20.000"))
-                .unitPrice(new BigDecimal("250000.00"))
                 .subtotal(new BigDecimal("5000000.00"))
                 .build();
 
         // Want to decrease by 5kg (from 20kg to 15kg), but current stock is only 2kg!
         UpdatePurchaseItemRequest updateReq = UpdatePurchaseItemRequest.builder()
                 .quantity(new BigDecimal("15.000"))
-                .unitPrice(new BigDecimal("250000.00"))
+                .subtotal(new BigDecimal("3750000.00"))
                 .reason("Nhập nhầm thừa")
                 .build();
 
-        when(purchaseRepository.findById(100L)).thenReturn(Optional.of(purchase));
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
         when(purchaseItemRepository.findByIdAndPurchaseId(200L, 100L)).thenReturn(Optional.of(item));
         when(ingredientRepository.findByIdWithPessimisticLock(10L)).thenReturn(Optional.of(beef));
 
@@ -259,5 +258,128 @@ class PurchaseServiceTest {
 
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getContent().get(0).getId()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("Cancel purchase rolls back stock, records movement, and sets cancelled fields")
+    void cancelPurchase_Success() {
+        User owner = User.builder()
+                .id(2L)
+                .username("owner")
+                .fullName("Chủ quán")
+                .role(UserRole.OWNER)
+                .build();
+
+        Purchase purchase = Purchase.builder()
+                .id(100L)
+                .purchaseDate(LocalDate.now())
+                .totalAmount(new BigDecimal("2500000.00"))
+                .createdBy(staff)
+                .build();
+
+        PurchaseItem item = PurchaseItem.builder()
+                .id(200L)
+                .purchase(purchase)
+                .ingredient(beef)
+                .quantity(new BigDecimal("10.000"))
+                .subtotal(new BigDecimal("2500000.00"))
+                .build();
+
+        CancelPurchaseRequest cancelReq = CancelPurchaseRequest.builder()
+                .cancelReason("Nhập nhầm phiếu")
+                .build();
+
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(owner));
+        when(purchaseItemRepository.findByPurchaseIdOrderByIdAsc(100L)).thenReturn(List.of(item));
+        when(ingredientRepository.findByIdWithPessimisticLock(10L)).thenReturn(Optional.of(beef));
+
+        PurchaseDetailResponse response = purchaseService.cancelPurchase(100L, cancelReq, 2L);
+
+        assertThat(response.getStatus()).isEqualTo("CANCELLED");
+        assertThat(response.getCancelReason()).isEqualTo("Nhập nhầm phiếu");
+        assertThat(response.getCancelledByName()).isEqualTo("Chủ quán");
+        assertThat(response.getCancelledAt()).isNotNull();
+        assertThat(beef.getCurrentStock()).isEqualByComparingTo("10.000");
+
+        verify(ingredientRepository).save(beef);
+        verify(purchaseRepository).save(purchase);
+        verify(stockMovementService).recordPurchase(
+                eq(beef),
+                eq(new BigDecimal("-10.000")),
+                eq(item),
+                contains("Hủy Phiếu nhập #100")
+        );
+    }
+
+    @Test
+    @DisplayName("Cancel purchase fails if already cancelled")
+    void cancelPurchase_AlreadyCancelled_ThrowsException() {
+        Purchase purchase = Purchase.builder()
+                .id(100L)
+                .cancelledAt(LocalDateTime.now())
+                .cancelReason("Đã hủy trước đó")
+                .build();
+
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
+
+        assertThatThrownBy(() -> purchaseService.cancelPurchase(
+                100L, CancelPurchaseRequest.builder().cancelReason("Hủy lại").build(), 2L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("đã bị hủy trước đó");
+
+        verifyNoInteractions(ingredientRepository, stockMovementService);
+    }
+
+    @Test
+    @DisplayName("Cancel purchase fails when current stock is insufficient to roll back")
+    void cancelPurchase_InsufficientStock_ThrowsException() {
+        beef.setCurrentStock(new BigDecimal("3.000"));
+        Purchase purchase = Purchase.builder()
+                .id(100L)
+                .totalAmount(new BigDecimal("2500000.00"))
+                .build();
+        PurchaseItem item = PurchaseItem.builder()
+                .id(200L)
+                .purchase(purchase)
+                .ingredient(beef)
+                .quantity(new BigDecimal("10.000"))
+                .subtotal(new BigDecimal("2500000.00"))
+                .build();
+
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
+        when(purchaseItemRepository.findByPurchaseIdOrderByIdAsc(100L)).thenReturn(List.of(item));
+        when(ingredientRepository.findByIdWithPessimisticLock(10L)).thenReturn(Optional.of(beef));
+
+        assertThatThrownBy(() -> purchaseService.cancelPurchase(
+                100L, CancelPurchaseRequest.builder().cancelReason("Nhập nhầm").build(), null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("không đủ để hoàn lại");
+
+        verify(ingredientRepository, never()).save(any());
+        verify(purchaseRepository, never()).save(any());
+        verifyNoInteractions(stockMovementService);
+    }
+
+    @Test
+    @DisplayName("Correct purchase item fails when purchase is already cancelled")
+    void correctPurchaseItem_CancelledPurchase_ThrowsException() {
+        Purchase purchase = Purchase.builder()
+                .id(100L)
+                .cancelledAt(LocalDateTime.now())
+                .build();
+
+        when(purchaseRepository.findByIdWithPessimisticLock(100L)).thenReturn(Optional.of(purchase));
+
+        assertThatThrownBy(() -> purchaseService.correctPurchaseItem(
+                100L, 200L,
+                UpdatePurchaseItemRequest.builder()
+                        .quantity(BigDecimal.ONE)
+                        .subtotal(BigDecimal.TEN)
+                        .build()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("đã bị hủy");
+
+        verifyNoInteractions(purchaseItemRepository, ingredientRepository, stockMovementService);
     }
 }

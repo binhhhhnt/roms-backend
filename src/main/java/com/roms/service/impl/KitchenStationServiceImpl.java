@@ -64,7 +64,6 @@ public class KitchenStationServiceImpl implements KitchenStationService {
     public KitchenStationResponse createStation(KitchenStationRequest request) {
         String name = request.getName().trim();
         String code = request.getCode().trim().toUpperCase();
-        String printerName = normalizeNullable(request.getPrinterName());
 
         if (stationRepository.existsByNameIgnoreCase(name)) {
             throw new BusinessRuleException("Station name already exists: " + name, "DUPLICATE_STATION_NAME");
@@ -76,7 +75,6 @@ public class KitchenStationServiceImpl implements KitchenStationService {
         KitchenStation station = KitchenStation.builder()
                 .name(name)
                 .code(code)
-                .printerName(printerName)
                 .isDefault(false)
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .build();
@@ -105,7 +103,6 @@ public class KitchenStationServiceImpl implements KitchenStationService {
 
         String name = request.getName().trim();
         String code = request.getCode().trim().toUpperCase();
-        String printerName = normalizeNullable(request.getPrinterName());
 
         if (stationRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw new BusinessRuleException("Station name already exists: " + name, "DUPLICATE_STATION_NAME");
@@ -126,7 +123,6 @@ public class KitchenStationServiceImpl implements KitchenStationService {
 
         station.setName(name);
         station.setCode(code);
-        station.setPrinterName(printerName);
         station.setIsActive(nextActive);
 
         try {
@@ -252,18 +248,11 @@ public class KitchenStationServiceImpl implements KitchenStationService {
                 stationId, clearedMenuItems);
     }
 
-    private String normalizeNullable(String value) {
-        if (value == null) return null;
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
     private KitchenStationResponse toResponse(KitchenStation station) {
         return KitchenStationResponse.builder()
                 .id(station.getId())
                 .name(station.getName())
                 .code(station.getCode())
-                .printerName(station.getPrinterName())
                 .isDefault(station.getIsDefault())
                 .isActive(station.getIsActive())
                 .version(station.getVersion())

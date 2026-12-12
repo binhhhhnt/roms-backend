@@ -25,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/dashboard")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('OWNER', 'CASHIER_STAFF')")
+@PreAuthorize("hasRole('OWNER')")
 public class DashboardController {
 
     private final DashboardService dashboardService;

@@ -21,8 +21,8 @@ public class PurchaseItemResponse {
     private String ingredientName;
     private String unit;
     private BigDecimal quantity;
-    private BigDecimal unitPrice;
     private BigDecimal subtotal;
+    private String adjustmentReason;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

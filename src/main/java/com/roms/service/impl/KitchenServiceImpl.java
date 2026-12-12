@@ -379,6 +379,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public void printReadyTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
+        printReadyTicket(orderId, stationIds, null, printerName, paperSize);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printReadyTicket(Long orderId, List<Long> stationIds, String agentId, String printerName, String paperSize) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -395,7 +401,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .map(OrderItem::getId)
                 .toList();
         if (!readyIds.isEmpty()) {
-            printerService.printKitchenReadyTicket(order.getId(), readyIds, printerName, paperSize);
+            printerService.printKitchenReadyTicket(order.getId(), readyIds, agentId, printerName, paperSize);
         }
     }
 
@@ -414,6 +420,12 @@ public class KitchenServiceImpl implements KitchenService {
     @Override
     @Transactional(readOnly = true)
     public void printOrderTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
+        printOrderTicket(orderId, stationIds, null, printerName, paperSize);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void printOrderTicket(Long orderId, List<Long> stationIds, String agentId, String printerName, String paperSize) {
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
         UserRole role = currentUser.getRole();
@@ -430,7 +442,7 @@ public class KitchenServiceImpl implements KitchenService {
                 .map(OrderItem::getId)
                 .toList();
         if (!itemIds.isEmpty()) {
-            printerService.printKitchenOrderTicket(order.getId(), itemIds, printerName, paperSize);
+            printerService.printKitchenOrderTicket(order.getId(), itemIds, agentId, printerName, paperSize);
         }
     }
 

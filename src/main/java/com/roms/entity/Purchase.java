@@ -13,17 +13,26 @@ import java.time.LocalDateTime;
 @Table(name = "purchases")
 @Getter
 @Setter
-@Builder
 @lombok.NoArgsConstructor
 public class Purchase {
 
     public Purchase(Long id, LocalDate purchaseDate, BigDecimal totalAmount, User createdBy,
                     String note, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        this(id, purchaseDate, totalAmount, createdBy, note, null, null, null, createdAt, updatedAt);
+    }
+
+    @Builder
+    public Purchase(Long id, LocalDate purchaseDate, BigDecimal totalAmount, User createdBy,
+                    String note, LocalDateTime cancelledAt, User cancelledBy, String cancelReason,
+                    LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
         this.purchaseDate = purchaseDate;
         this.totalAmount = totalAmount != null ? totalAmount : BigDecimal.ZERO;
         this.createdBy = createdBy;
         this.note = note;
+        this.cancelledAt = cancelledAt;
+        this.cancelledBy = cancelledBy;
+        this.cancelReason = cancelReason;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -36,7 +45,6 @@ public class Purchase {
     private LocalDate purchaseDate;
 
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
-    @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -45,6 +53,16 @@ public class Purchase {
 
     @Column(name = "note", length = 255)
     private String note;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelled_by")
+    private User cancelledBy;
+
+    @Column(name = "cancel_reason", length = 600)
+    private String cancelReason;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -76,6 +76,10 @@ public interface KitchenService {
         printReadyTicket(orderId, stationIds);
     }
 
+    default void printReadyTicket(Long orderId, List<Long> stationIds, String agentId, String printerName, String paperSize) {
+        printReadyTicket(orderId, stationIds, printerName, paperSize);
+    }
+
     void printOrderTicket(Long orderId);
 
     default void printOrderTicket(Long orderId, List<Long> stationIds) {
@@ -84,6 +88,10 @@ public interface KitchenService {
 
     default void printOrderTicket(Long orderId, List<Long> stationIds, String printerName, String paperSize) {
         printOrderTicket(orderId, stationIds);
+    }
+
+    default void printOrderTicket(Long orderId, List<Long> stationIds, String agentId, String printerName, String paperSize) {
+        printOrderTicket(orderId, stationIds, printerName, paperSize);
     }
 
     default List<com.roms.dto.response.KitchenCancelRequestResponse> getPendingCancelRequests(List<Long> stationIds) {

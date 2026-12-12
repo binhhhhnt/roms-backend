@@ -64,6 +64,7 @@ public class ExpenseController {
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<ExpenseResponse>> cancelExpense(
             @PathVariable("id") Long id,
             @Valid @RequestBody CancelExpenseRequest request) {

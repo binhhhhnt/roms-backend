@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PrintTargetRequest {
+    private String agentId;
     private String printerName;
     private String paperSize;
 }

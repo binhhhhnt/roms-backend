@@ -1,0 +1,8 @@
+ALTER TABLE purchase_items
+    ADD COLUMN IF NOT EXISTS adjustment_reason VARCHAR(1000),
+    DROP COLUMN IF EXISTS unit_price;
+
+ALTER TABLE purchases
+    ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP NULL,
+    ADD COLUMN IF NOT EXISTS cancelled_by BIGINT NULL REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS cancel_reason VARCHAR(600) NULL;
