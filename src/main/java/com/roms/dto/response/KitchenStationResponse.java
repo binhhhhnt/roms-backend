@@ -11,7 +11,6 @@ public class KitchenStationResponse {
     private Long id;
     private String name;
     private String code;
-    private String printerName;
     private Boolean isDefault;
     private Boolean isActive;
     private Long version;

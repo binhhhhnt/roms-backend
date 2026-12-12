@@ -55,7 +55,7 @@ public class OrderController {
     }
 
     @GetMapping("/paged")
-    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'INVENTORY_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<PageResponse<OrderResponse>>> getOrdersPaged(
             @RequestParam(name = "status", required = false) OrderStatus status,
             @RequestParam(name = "session", required = false) String session,

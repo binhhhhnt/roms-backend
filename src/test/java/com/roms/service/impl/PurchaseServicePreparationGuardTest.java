@@ -69,7 +69,7 @@ class PurchaseServicePreparationGuardTest {
                 .items(List.of(PurchaseItemRequest.builder()
                         .ingredientId(10L)
                         .quantity(new BigDecimal("10.000"))
-                        .unitPrice(new BigDecimal("5000"))
+                        .subtotal(new BigDecimal("50000"))
                         .build()))
                 .build();
 

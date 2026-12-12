@@ -78,6 +78,7 @@ public class BillController {
             @RequestBody(required = false) PrintTargetRequest request) {
         printerService.printBill(
                 id,
+                request != null ? request.getAgentId() : null,
                 request != null ? request.getPrinterName() : null,
                 request != null ? request.getPaperSize() : null);
         return ResponseEntity.ok(ApiResponse.success("Yêu cầu in hóa đơn đã được gửi tới máy in", null));

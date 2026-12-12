@@ -23,8 +23,10 @@ public class PrintJobEvent {
 
     private String jobId;
     private JobType type;
+    private String targetAgentId;
     private String printerName;
     private String paperSize;
+    private String stationCode;
     private String stationName;
 
     private String restaurantName;

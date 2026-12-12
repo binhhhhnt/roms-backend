@@ -23,9 +23,6 @@ public class KitchenStationRequest {
     @Pattern(regexp = "^[A-Za-z0-9_-]+$", message = "Station code may only contain letters, numbers, underscores, and hyphens")
     private String code;
 
-    @Size(max = 255, message = "Printer name must not exceed 255 characters")
-    private String printerName;
-
     private Boolean isActive;
 
     private Long version;

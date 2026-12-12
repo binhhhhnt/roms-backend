@@ -53,7 +53,7 @@ public class RestaurantSettingController {
     }
 
     @GetMapping("/printers")
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'KITCHEN_STAFF')")
     public ResponseEntity<ApiResponse<List<String>>> getAvailablePrinters() {
         List<String> printers = printAgentRegistryService != null && printAgentRegistryService.isOnline()
                 ? printAgentRegistryService.getPrinters()

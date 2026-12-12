@@ -93,7 +93,8 @@ public class SecurityConfig {
                                 "/api/auth/verify-otp",
                                 "/api/auth/reset-password",
                                 "/api/qr/**",
-                                "/api/print-agent/printers"
+                                "/api/print-agent/printers",
+                                "/api/print-agent/stations"
                         ).permitAll()
                         // Cho phép actuator health check và đường dẫn lỗi
                         .requestMatchers("/actuator/**", "/error").permitAll()

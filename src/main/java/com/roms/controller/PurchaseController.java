@@ -2,6 +2,7 @@ package com.roms.controller;
 
 import com.roms.common.ApiResponse;
 import com.roms.common.PageResponse;
+import com.roms.dto.request.CancelPurchaseRequest;
 import com.roms.dto.request.CreatePurchaseRequest;
 import com.roms.dto.request.UpdatePurchaseItemRequest;
 import com.roms.dto.response.PurchaseDetailResponse;
@@ -58,12 +59,23 @@ public class PurchaseController {
     }
 
     @PatchMapping("/{purchaseId}/items/{itemId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<PurchaseDetailResponse>> correctPurchaseItem(
             @PathVariable Long purchaseId,
             @PathVariable Long itemId,
             @Valid @RequestBody UpdatePurchaseItemRequest request) {
         var response = purchaseService.correctPurchaseItem(purchaseId, itemId, request);
         return ResponseEntity.ok(ApiResponse.success("Purchase item corrected successfully", response));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<ApiResponse<PurchaseDetailResponse>> cancelPurchase(
+            @PathVariable Long id,
+            @Valid @RequestBody CancelPurchaseRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        Long userId = (currentUser != null) ? currentUser.getId() : null;
+        var response = purchaseService.cancelPurchase(id, request, userId);
+        return ResponseEntity.ok(ApiResponse.success("Purchase cancelled successfully", response));
     }
 }

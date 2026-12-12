@@ -23,6 +23,11 @@ public class PurchaseResponse {
     private Long createdById;
     private String createdByName;
     private String note;
+    private String status;
+    private LocalDateTime cancelledAt;
+    private Long cancelledById;
+    private String cancelledByName;
+    private String cancelReason;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

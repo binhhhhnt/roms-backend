@@ -2,6 +2,7 @@ package com.roms.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -31,5 +32,6 @@ public class InventoryCheckItemRequest {
     /**
      * Optional explanation for the discrepancy.
      */
+    @Size(max = 255, message = "Reason must not exceed 255 characters")
     private String reason;
 }

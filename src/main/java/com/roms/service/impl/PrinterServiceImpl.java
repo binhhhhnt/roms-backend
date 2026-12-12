@@ -82,6 +82,7 @@ public class PrinterServiceImpl implements PrinterService {
             Long orderId,
             List<Long> itemIds,
             PrintJobEvent.JobType jobType,
+            String preferredAgentId,
             String fallbackPrinterName,
             String requestedPaperSize) {
         String defaultPrinterName = normalizePrinterName(fallbackPrinterName);
@@ -103,14 +104,26 @@ public class PrinterServiceImpl implements PrinterService {
         Map<Long, List<OrderItem>> groupedByStation = groupItemsByStation(items);
         for (List<OrderItem> stationItems : groupedByStation.values()) {
             KitchenStation station = stationItems.get(0).getStation();
-            String targetPrinter = resolveStationPrinter(station, defaultPrinterName);
+            String stationCode = station != null ? station.getCode() : null;
             String stationName = station != null ? station.getName() : null;
+            PrintAgentRegistryService.ResolvedTarget resolved = printAgentRegistryService != null
+                    ? printAgentRegistryService.resolveTarget(jobType, stationCode, preferredAgentId)
+                    : null;
+            String targetAgentId = resolved != null ? resolved.agentId() : normalizePrinterName(preferredAgentId);
+            String targetPrinter = resolved != null && resolved.printerName() != null
+                    ? resolved.printerName()
+                    : defaultPrinterName;
+            String targetPaper = resolved != null && resolved.paperSize() != null
+                    ? resolved.paperSize()
+                    : paperSize;
 
             PrintJobEvent event = PrintJobEvent.builder()
                     .jobId(UUID.randomUUID().toString())
                     .type(jobType)
+                    .targetAgentId(targetAgentId)
                     .printerName(targetPrinter)
-                    .paperSize(paperSize)
+                    .paperSize(targetPaper)
+                    .stationCode(stationCode)
                     .stationName(stationName)
                     .tableCode(tableCode)
                     .orderId(order.getId())
@@ -144,13 +157,6 @@ public class PrinterServiceImpl implements PrinterService {
         return (paperSize == null || paperSize.isBlank()) ? "K80" : paperSize.trim().toUpperCase();
     }
 
-    private String resolveStationPrinter(KitchenStation station, String fallbackPrinter) {
-        if (station != null && station.getPrinterName() != null && !station.getPrinterName().isBlank()) {
-            return station.getPrinterName();
-        }
-        return fallbackPrinter;
-    }
-
     private boolean isPrintAgentOnline() {
         return printAgentRegistryService != null
                 && stompEventPublisher != null
@@ -181,21 +187,33 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printBill(Long billId) {
-        printBill(billId, null, null);
+        printBill(billId, null, null, null);
     }
 
     @Override
     public void printBill(Long billId, String requestedPrinterName, String requestedPaperSize) {
+        printBill(billId, null, requestedPrinterName, requestedPaperSize);
+    }
+
+    @Override
+    public void printBill(Long billId, String preferredAgentId, String requestedPrinterName, String requestedPaperSize) {
         String printerName = normalizePrinterName(requestedPrinterName);
         String paperSize = normalizePaperSize(requestedPaperSize);
         if (isPrintAgentOnline()) {
+            PrintAgentRegistryService.ResolvedTarget resolved = printAgentRegistryService != null
+                    ? printAgentRegistryService.resolveTarget(PrintJobEvent.JobType.BILL, null, preferredAgentId)
+                    : null;
+            String targetAgentId = resolved != null ? resolved.agentId() : normalizePrinterName(preferredAgentId);
+            String targetPrinter = resolved != null && resolved.printerName() != null ? resolved.printerName() : printerName;
+            String targetPaper = resolved != null && resolved.paperSize() != null ? resolved.paperSize() : paperSize;
             RestaurantSettingResponse settings = settingService.getSettings();
             BillResponse bill = billService.getBillById(billId);
             PrintJobEvent event = PrintJobEvent.builder()
                     .jobId(UUID.randomUUID().toString())
                     .type(PrintJobEvent.JobType.BILL)
-                    .printerName(printerName)
-                    .paperSize(paperSize)
+                    .targetAgentId(targetAgentId)
+                    .printerName(targetPrinter)
+                    .paperSize(targetPaper)
                     .restaurantName(settings.getRestaurantName())
                     .address(settings.getAddress())
                     .phone(settings.getPhone())
@@ -264,9 +282,16 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printProforma(Long sessionId, ProformaPrintRequest request) {
+        String preferredAgentId = request != null ? request.getAgentId() : null;
         String printerName = normalizePrinterName(request != null ? request.getPrinterName() : null);
         String paperSize = normalizePaperSize(request != null ? request.getPaperSize() : null);
         if (isPrintAgentOnline()) {
+            PrintAgentRegistryService.ResolvedTarget resolved = printAgentRegistryService != null
+                    ? printAgentRegistryService.resolveTarget(PrintJobEvent.JobType.PROFORMA, null, preferredAgentId)
+                    : null;
+            String targetAgentId = resolved != null ? resolved.agentId() : normalizePrinterName(preferredAgentId);
+            String targetPrinter = resolved != null && resolved.printerName() != null ? resolved.printerName() : printerName;
+            String targetPaper = resolved != null && resolved.paperSize() != null ? resolved.paperSize() : paperSize;
             RestaurantSettingResponse settings = settingService.getSettings();
             BillPreviewResponse preview = billService.getBillPreview(sessionId);
             BigDecimal discount = request != null && request.getDiscountAmount() != null
@@ -280,8 +305,9 @@ public class PrinterServiceImpl implements PrinterService {
             PrintJobEvent event = PrintJobEvent.builder()
                     .jobId(UUID.randomUUID().toString())
                     .type(PrintJobEvent.JobType.PROFORMA)
-                    .printerName(printerName)
-                    .paperSize(paperSize)
+                    .targetAgentId(targetAgentId)
+                    .printerName(targetPrinter)
+                    .paperSize(targetPaper)
                     .restaurantName(settings.getRestaurantName())
                     .address(settings.getAddress())
                     .phone(settings.getPhone())
@@ -333,23 +359,33 @@ public class PrinterServiceImpl implements PrinterService {
 
     @Override
     public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds) {
-        printKitchenOrderTicket(orderId, orderItemIds, null, null);
+        printKitchenOrderTicket(orderId, orderItemIds, null, null, null);
     }
 
     @Override
     public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds, String requestedPrinterName, String requestedPaperSize) {
+        printKitchenOrderTicket(orderId, orderItemIds, null, requestedPrinterName, requestedPaperSize);
+    }
+
+    @Override
+    public void printKitchenOrderTicket(Long orderId, List<Long> orderItemIds, String preferredAgentId, String requestedPrinterName, String requestedPaperSize) {
         if (isPrintAgentOnline()) {
-            publishKitchenTicketToAgent(orderId, orderItemIds, PrintJobEvent.JobType.KITCHEN_ORDER, requestedPrinterName, requestedPaperSize);
+            publishKitchenTicketToAgent(orderId, orderItemIds, PrintJobEvent.JobType.KITCHEN_ORDER, preferredAgentId, requestedPrinterName, requestedPaperSize);
         }
     }
 
     @Override
     public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds) {
-        printKitchenReadyTicket(orderId, readyOrderItemIds, null, null);
+        printKitchenReadyTicket(orderId, readyOrderItemIds, null, null, null);
     }
 
     @Override
     public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds, String requestedPrinterName, String requestedPaperSize) {
+        printKitchenReadyTicket(orderId, readyOrderItemIds, null, requestedPrinterName, requestedPaperSize);
+    }
+
+    @Override
+    public void printKitchenReadyTicket(Long orderId, List<Long> readyOrderItemIds, String preferredAgentId, String requestedPrinterName, String requestedPaperSize) {
         String defaultPrinterName = normalizePrinterName(requestedPrinterName);
         String paperSize = normalizePaperSize(requestedPaperSize);
         if (isPrintAgentOnline()) {
@@ -357,7 +393,7 @@ public class PrinterServiceImpl implements PrinterService {
             if (Boolean.FALSE.equals(settings.getPrintReadyTicket())) {
                 return;
             }
-            publishKitchenTicketToAgent(orderId, readyOrderItemIds, PrintJobEvent.JobType.KITCHEN_READY, defaultPrinterName, paperSize);
+            publishKitchenTicketToAgent(orderId, readyOrderItemIds, PrintJobEvent.JobType.KITCHEN_READY, preferredAgentId, defaultPrinterName, paperSize);
             return;
         }
 
@@ -394,7 +430,7 @@ public class PrinterServiceImpl implements PrinterService {
                 Map<Long, List<OrderItem>> groupedByStation = groupItemsByStation(items);
                 for (List<OrderItem> stationItems : groupedByStation.values()) {
                     KitchenStation station = stationItems.get(0).getStation();
-                    String targetPrinter = resolveStationPrinter(station, defaultPrinterName);
+                    String targetPrinter = defaultPrinterName;
                     if (targetPrinter == null || targetPrinter.isBlank()) {
                         log.info("Kitchen ready ticket printer is not configured for station '{}'. Skipping order id: {}",
                                 station != null ? station.getName() : "default", orderId);
