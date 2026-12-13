@@ -28,7 +28,7 @@ public class RecipeItemController {
     }
 
     @PutMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'KITCHEN_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<RecipeResponse>> replaceRecipe(
             @PathVariable Long menuItemId,
             @Valid @RequestBody BatchUpsertRecipeRequest request) {
@@ -37,7 +37,7 @@ public class RecipeItemController {
     }
 
     @PostMapping("/items")
-    @PreAuthorize("hasAnyRole('OWNER', 'KITCHEN_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<RecipeResponse>> addRecipeItem(
             @PathVariable Long menuItemId,
             @Valid @RequestBody UpsertRecipeItemRequest request) {
@@ -47,7 +47,7 @@ public class RecipeItemController {
     }
 
     @PatchMapping("/items/{ingredientId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'KITCHEN_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<RecipeResponse>> updateRecipeItem(
             @PathVariable Long menuItemId,
             @PathVariable Long ingredientId,
@@ -57,7 +57,7 @@ public class RecipeItemController {
     }
 
     @DeleteMapping("/items/{ingredientId}")
-    @PreAuthorize("hasAnyRole('OWNER', 'KITCHEN_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<Void>> deleteRecipeItem(
             @PathVariable Long menuItemId,
             @PathVariable Long ingredientId) {

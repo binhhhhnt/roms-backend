@@ -44,7 +44,7 @@ public class QrOrderRequest {
     @JoinColumn(name = "cancelled_by")
     private User cancelledBy;
 
-    @Column(name = "cancellation_reason", length = 255)
+    @Column(name = "cancellation_reason", length = 500)
     private String cancellationReason;
 
     @OneToMany(mappedBy = "qrOrderRequest", cascade = CascadeType.ALL, orphanRemoval = true)

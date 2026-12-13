@@ -77,7 +77,7 @@ public class StockMovement {
     @JoinColumn(name = "production_batch_id")
     private ProductionBatch productionBatch;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
     @CreationTimestamp

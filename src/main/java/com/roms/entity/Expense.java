@@ -48,7 +48,7 @@ public class Expense {
     @Column(name = "expense_date", nullable = false)
     private LocalDate expenseDate;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -62,7 +62,7 @@ public class Expense {
     @JoinColumn(name = "cancelled_by")
     private User cancelledBy;
 
-    @Column(name = "cancel_reason", length = 255)
+    @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
     @CreationTimestamp

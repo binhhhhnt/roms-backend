@@ -32,6 +32,6 @@ public class InventoryCheckItemRequest {
     /**
      * Optional explanation for the discrepancy.
      */
-    @Size(max = 255, message = "Reason must not exceed 255 characters")
+    @Size(max = 1000, message = "Reason must not exceed 1000 characters")
     private String reason;
 }

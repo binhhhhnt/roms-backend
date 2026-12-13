@@ -14,6 +14,6 @@ import lombok.NoArgsConstructor;
 public class CancelPurchaseRequest {
 
     @NotBlank(message = "Cancel reason cannot be blank")
-    @Size(max = 600, message = "Cancel reason cannot exceed 600 characters")
+    @Size(max = 1000, message = "Cancel reason cannot exceed 1000 characters")
     private String cancelReason;
 }

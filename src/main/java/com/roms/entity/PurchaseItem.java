@@ -54,7 +54,7 @@ public class PurchaseItem {
     @Column(name = "subtotal", nullable = false, precision = 14, scale = 2)
     private BigDecimal subtotal;
 
-    @Column(name = "adjustment_reason", length = 1000)
+    @Column(name = "adjustment_reason", columnDefinition = "TEXT")
     private String adjustmentReason;
 
     @CreationTimestamp

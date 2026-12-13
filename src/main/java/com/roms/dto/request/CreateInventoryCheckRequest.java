@@ -21,7 +21,7 @@ public class CreateInventoryCheckRequest {
     /**
      * Optional free-text note for the check session.
      */
-    @Size(max = 255, message = "Note must not exceed 255 characters")
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
     private String note;
 
     /**

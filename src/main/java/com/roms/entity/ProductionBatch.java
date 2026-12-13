@@ -39,7 +39,7 @@ public class ProductionBatch {
     @Column(name = "expected_yield", nullable = false, precision = 12, scale = 3)
     private BigDecimal expectedYield;
 
-    @Column(name = "note", length = 500)
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
     @ManyToOne(fetch = FetchType.LAZY)

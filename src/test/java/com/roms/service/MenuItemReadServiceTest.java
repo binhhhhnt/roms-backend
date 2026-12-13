@@ -160,7 +160,7 @@ class MenuItemReadServiceTest {
     @Test void everyRolePassesOnlyItsVisibleStatusesToDatabaseBeforePaging() {
         for (UserRole role : UserRole.values()) {
             authenticate(role);
-            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
+            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF || role == UserRole.KITCHEN_STAFF);
             Set<MenuItemStatus> expected = switch (role) {
                 case OWNER, INVENTORY_STAFF -> EnumSet.allOf(MenuItemStatus.class);
                 case SERVICE_STAFF, CASHIER_STAFF, KITCHEN_STAFF, TABLE_ACCOUNT -> EnumSet.of(MenuItemStatus.AVAILABLE, MenuItemStatus.TEMPORARILY_UNAVAILABLE);
@@ -178,7 +178,7 @@ class MenuItemReadServiceTest {
         var requestedPage = PageRequest.of(2, 5, Sort.by("name").and(Sort.by("id")));
         for (UserRole role : UserRole.values()) {
             authenticate(role);
-            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
+            boolean requireBom = (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF || role == UserRole.KITCHEN_STAFF);
             for (MenuItemStatus status : MenuItemStatus.values()) {
                 boolean permitted = role == UserRole.OWNER || role == UserRole.INVENTORY_STAFF
                         || (status == MenuItemStatus.AVAILABLE)
@@ -214,7 +214,7 @@ class MenuItemReadServiceTest {
     @Test void itemsWithoutBomAreBlockedForOrderRoles() {
         when(menus.findCatalogById(8L)).thenReturn(Optional.of(item(8L, true, MenuItemStatus.AVAILABLE)));
         when(recipes.existsByMenuItemId(8L)).thenReturn(false);
-        for (UserRole role : List.of(UserRole.TABLE_ACCOUNT, UserRole.SERVICE_STAFF)) {
+        for (UserRole role : List.of(UserRole.TABLE_ACCOUNT, UserRole.SERVICE_STAFF, UserRole.CASHIER_STAFF, UserRole.KITCHEN_STAFF)) {
             authenticate(role);
             assertThatThrownBy(() -> service.getMenuItem(8L, 1)).isInstanceOf(ResourceNotFoundException.class)
                     .hasMessage("Menu item not found");

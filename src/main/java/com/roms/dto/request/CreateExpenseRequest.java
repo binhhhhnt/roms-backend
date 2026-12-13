@@ -31,6 +31,6 @@ public class CreateExpenseRequest {
     @NotNull(message = "Expense date is required")
     private LocalDate expenseDate;
 
-    @Size(max = 255, message = "Note cannot exceed 255 characters")
+    @Size(max = 1000, message = "Note cannot exceed 1000 characters")
     private String note;
 }

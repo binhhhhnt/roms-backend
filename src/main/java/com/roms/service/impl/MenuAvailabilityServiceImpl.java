@@ -93,16 +93,57 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
             if (recipes.isEmpty()) {
                 throw new BusinessRuleException("NO_RECIPE", "Cannot resume menu item without a BOM recipe");
             }
+            List<Map<String, Object>> inactiveIngredients = new ArrayList<>();
+            List<Map<String, Object>> insufficientIngredients = new ArrayList<>();
+            String firstInactiveName = null;
+            String firstInsufficientName = null;
+            BigDecimal firstInsufficientStock = BigDecimal.ZERO;
+
             for (RecipeItem recipe : recipes) {
                 Ingredient ingredient = recipe.getIngredient();
-                BigDecimal stock = (ingredient != null && ingredient.getCurrentStock() != null)
-                        ? ingredient.getCurrentStock() : BigDecimal.ZERO;
+                String ingName = ingredient != null ? ingredient.getName() : "unknown";
                 boolean isActive = ingredient != null && Boolean.TRUE.equals(ingredient.getIsActive());
-                if (!isActive || stock.compareTo(recipe.getQuantityRequired()) < 0) {
-                    String ingName = ingredient != null ? ingredient.getName() : "unknown";
-                    throw new BusinessRuleException("INSUFFICIENT_STOCK",
-                            "Insufficient stock for ingredient [" + ingName + "] (available: " + stock + ")");
+                if (!isActive) {
+                    if (firstInactiveName == null) {
+                        firstInactiveName = ingName;
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    if (ingredient != null && ingredient.getId() != null) {
+                        item.put("id", ingredient.getId());
+                    }
+                    item.put("name", ingName);
+                    inactiveIngredients.add(item);
+                    continue;
                 }
+                BigDecimal stock = ingredient.getCurrentStock() != null
+                        ? ingredient.getCurrentStock() : BigDecimal.ZERO;
+                if (stock.compareTo(recipe.getQuantityRequired()) < 0) {
+                    if (firstInsufficientName == null) {
+                        firstInsufficientName = ingName;
+                        firstInsufficientStock = stock;
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    if (ingredient.getId() != null) {
+                        item.put("id", ingredient.getId());
+                    }
+                    item.put("name", ingName);
+                    item.put("available", stock);
+                    item.put("required", recipe.getQuantityRequired());
+                    insufficientIngredients.add(item);
+                }
+            }
+
+            if (!inactiveIngredients.isEmpty()) {
+                throw new BusinessRuleException(
+                        "INGREDIENT_INACTIVE",
+                        "Ingredient [" + firstInactiveName + "] is deactivated",
+                        Map.of("inactiveIngredients", inactiveIngredients));
+            }
+            if (!insufficientIngredients.isEmpty()) {
+                throw new BusinessRuleException(
+                        "INSUFFICIENT_STOCK",
+                        "Insufficient stock for ingredient [" + firstInsufficientName + "] (available: " + firstInsufficientStock + ")",
+                        Map.of("insufficientIngredients", insufficientIngredients));
             }
         }
 

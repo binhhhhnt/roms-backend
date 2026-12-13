@@ -40,6 +40,6 @@ public class QrOrderRequestItem {
     @Builder.Default
     private Boolean isVatInclusive = true;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", length = 500)
     private String note;
 }

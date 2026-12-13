@@ -28,6 +28,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -216,6 +217,27 @@ class MenuAvailabilityServiceImplTest {
         assertThatThrownBy(() -> menuAvailabilityService.updateMenuStatus(1L, new UpdateMenuStatusRequest(MenuItemStatus.AVAILABLE)))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Insufficient stock for ingredient");
+    }
+
+    @Test
+    @DisplayName("Cannot resume menu item when ingredient is deactivated (throws INGREDIENT_INACTIVE)")
+    void cannotResumeWhenIngredientIsInactive() {
+        authenticateUser(UserRole.OWNER);
+        testMenuItem.setStatus(MenuItemStatus.DISCONTINUED);
+        when(menuItemRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(testMenuItem));
+
+        Ingredient beef = Ingredient.builder().id(101L).name("Bia 333").currentStock(BigDecimal.TEN).isActive(false).build();
+        RecipeItem recipe = RecipeItem.builder().id(1L).menuItem(testMenuItem).ingredient(beef).quantityRequired(BigDecimal.ONE).build();
+        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(List.of(recipe));
+
+        assertThatThrownBy(() -> menuAvailabilityService.updateMenuStatus(1L, new UpdateMenuStatusRequest(MenuItemStatus.AVAILABLE)))
+                .isInstanceOf(BusinessRuleException.class)
+                .satisfies(ex -> {
+                    BusinessRuleException bre = (BusinessRuleException) ex;
+                    assertThat(bre.getCode()).isEqualTo("INGREDIENT_INACTIVE");
+                    assertThat(bre.getDetails()).isInstanceOf(Map.class);
+                })
+                .hasMessageContaining("deactivated");
     }
 
     @Test

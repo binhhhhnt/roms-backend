@@ -87,8 +87,7 @@ public class MenuItemServiceImpl implements MenuItemService {
             statuses = EnumSet.of(status);
         }
         String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
-        boolean requireBom = forOrder
-                || (role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF);
+        boolean requireBom = forOrder || requiresBom(role);
         var page = repository.findCatalog(categoryId, statuses, normalizedSearch,
                 role == UserRole.TABLE_ACCOUNT || forOrder, requireBom, normalizePageable(pageable));
         if (page.isEmpty())
@@ -117,8 +116,7 @@ public class MenuItemServiceImpl implements MenuItemService {
                 .filter(value -> visibleStatuses(role).contains(value.getStatus()))
                 .filter(value -> role != UserRole.TABLE_ACCOUNT
                         || Boolean.TRUE.equals(value.getCategory().getIsActive()))
-                .filter(value -> !(role == UserRole.TABLE_ACCOUNT || role == UserRole.SERVICE_STAFF
-                        || role == UserRole.CASHIER_STAFF)
+                .filter(value -> !requiresBom(role)
                         || recipeItemRepository.existsByMenuItemId(value.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "Menu item not found"));
         List<MenuItemImageResponse> imageResponses = images.findCatalogImages(List.of(id)).stream()
@@ -138,6 +136,13 @@ public class MenuItemServiceImpl implements MenuItemService {
             MenuItemSellabilityResponse sellability, KitchenStation defaultStation) {
         return mapper.toReadResponse(item, categoryMapper.toResponse(item.getCategory()), imageResponses,
                 sellability, defaultStation);
+    }
+
+    private boolean requiresBom(UserRole role) {
+        return role == UserRole.TABLE_ACCOUNT
+                || role == UserRole.SERVICE_STAFF
+                || role == UserRole.CASHIER_STAFF
+                || role == UserRole.KITCHEN_STAFF;
     }
 
     private UserRole currentRole() {

@@ -23,7 +23,7 @@ public class CreatePurchaseRequest {
     @NotNull(message = "Purchase date must not be null")
     private LocalDate purchaseDate;
 
-    @Size(max = 255, message = "Note must not exceed 255 characters")
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
     private String note;
 
     @NotEmpty(message = "Purchase items list must not be empty")

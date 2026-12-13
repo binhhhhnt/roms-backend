@@ -50,7 +50,7 @@ public class IngredientController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<IngredientResponse>> createIngredient(
             @Valid @RequestBody CreateIngredientRequest request) {
         var response = ingredientService.createIngredient(request);
@@ -59,7 +59,7 @@ public class IngredientController {
     }
 
     @PostMapping("/import")
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<List<IngredientResponse>>> importIngredients(
             @Valid @RequestBody ImportIngredientsRequest request) {
         var response = ingredientService.importIngredients(request.getIngredients());
@@ -68,7 +68,7 @@ public class IngredientController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiResponse<IngredientResponse>> updateIngredient(
             @PathVariable Long id,
             @Valid @RequestBody UpdateIngredientRequest request) {
@@ -91,7 +91,7 @@ public class IngredientController {
     }
 
     @GetMapping("/excel/template")
-    @PreAuthorize("hasAnyRole('OWNER', 'INVENTORY_STAFF')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<byte[]> downloadTemplate() {
         byte[] content = excelService.generateTemplate();
         return ResponseEntity.ok()

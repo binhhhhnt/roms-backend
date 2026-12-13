@@ -7,7 +7,7 @@ import lombok.Data;
 public class CategoryWriteRequest {
     @NotBlank @Size(max = 100)
     private String name;
-    @Size(max = 255)
+    @Size(max = 1000)
     private String description;
     @NotNull
     private Integer displayOrder;

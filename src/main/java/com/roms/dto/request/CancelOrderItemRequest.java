@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CancelOrderItemRequest {
 
-    @Size(max = 255, message = "reason must not exceed 255 characters")
+    @Size(max = 500, message = "reason must not exceed 500 characters")
     private String reason;
 
     @Min(value = 1, message = "quantity must be at least 1")
