@@ -17,8 +17,8 @@ import java.time.LocalDateTime;
 public class Order {
 
     public Order(Long id, ServiceSession serviceSession, User createdBy, OrderStatus status,
-                 String terminationReason, User terminatedBy, LocalDateTime terminatedAt,
-                 LocalDateTime createdAt, LocalDateTime updatedAt) {
+            String terminationReason, User terminatedBy, LocalDateTime terminatedAt,
+            LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = id;
         this.serviceSession = serviceSession;
         this.createdBy = createdBy;
@@ -47,7 +47,7 @@ public class Order {
     @Builder.Default
     private OrderStatus status = OrderStatus.PENDING;
 
-    @Column(name = "termination_reason", length = 255)
+    @Column(name = "termination_reason", length = 500)
     private String terminationReason;
 
     @ManyToOne(fetch = FetchType.LAZY)

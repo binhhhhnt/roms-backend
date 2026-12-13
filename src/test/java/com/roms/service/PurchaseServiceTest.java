@@ -108,7 +108,7 @@ class PurchaseServiceTest {
     @DisplayName("Create purchase atomically updates stock and creates items and movements")
     void createPurchase_Success() {
         CreatePurchaseRequest request = CreatePurchaseRequest.builder()
-                .purchaseDate(LocalDate.of(2026, 10, 14))
+                .purchaseDate(LocalDate.now())
                 .note("Nhập thịt bò tươi")
                 .items(List.of(
                         PurchaseItemRequest.builder()
@@ -381,5 +381,28 @@ class PurchaseServiceTest {
                 .hasMessageContaining("đã bị hủy");
 
         verifyNoInteractions(purchaseItemRepository, ingredientRepository, stockMovementService);
+    }
+
+    @Test
+    @DisplayName("Inventory staff cannot create purchase with non-today date")
+    void createPurchase_InventoryStaffPastDate_ThrowsException() {
+        User inventoryStaff = User.builder().id(2L).username("inv").role(UserRole.INVENTORY_STAFF).build();
+        CreatePurchaseRequest request = CreatePurchaseRequest.builder()
+                .purchaseDate(LocalDate.now().minusDays(1))
+                .items(List.of(PurchaseItemRequest.builder()
+                        .ingredientId(10L)
+                        .quantity(BigDecimal.ONE)
+                        .subtotal(new BigDecimal("100000"))
+                        .build()))
+                .build();
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(inventoryStaff));
+
+        assertThatThrownBy(() -> purchaseService.createPurchase(request, 2L))
+                .isInstanceOf(BusinessRuleException.class)
+                .satisfies(ex -> assertThat(((BusinessRuleException) ex).getCode())
+                        .isEqualTo("PURCHASE_STAFF_DATE_MUST_BE_TODAY"));
+
+        verify(purchaseRepository, never()).save(any());
     }
 }

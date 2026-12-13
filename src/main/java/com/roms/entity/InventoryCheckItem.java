@@ -53,7 +53,7 @@ public class InventoryCheckItem {
     @Column(name = "difference", nullable = false, precision = 12, scale = 3)
     private BigDecimal difference;
 
-    @Column(name = "reason", length = 255)
+    @Column(name = "reason", columnDefinition = "TEXT")
     private String reason;
 
     @CreationTimestamp

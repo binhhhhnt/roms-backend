@@ -7,6 +7,7 @@ import com.roms.dto.request.UpdateExpenseRequest;
 import com.roms.dto.response.ExpenseResponse;
 import com.roms.entity.Expense;
 import com.roms.entity.User;
+import com.roms.enums.UserRole;
 import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ForbiddenException;
 import com.roms.exception.ResourceNotFoundException;
@@ -47,6 +48,17 @@ public class ExpenseServiceImpl implements ExpenseService {
     public ExpenseResponse createExpense(CreateExpenseRequest request) {
         Long currentUserId = SecurityUtils.getCurrentUserId()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
+        UserRole currentRole = SecurityUtils.getCurrentUserRole()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+
+        if (currentRole == UserRole.CASHIER_STAFF) {
+            LocalDate today = LocalDate.now();
+            if (request.getExpenseDate() == null || !request.getExpenseDate().equals(today)) {
+                throw new BusinessRuleException(
+                        "EXPENSE_CASHIER_DATE_MUST_BE_TODAY",
+                        "Cashier can only create expenses for today");
+            }
+        }
 
         User currentUser = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + currentUserId));
@@ -61,11 +73,40 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Override
     @Transactional
     public ExpenseResponse updateExpense(Long id, UpdateExpenseRequest request) {
-        Expense expense = expenseRepository.findById(id)
+        Long currentUserId = SecurityUtils.getCurrentUserId()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+        UserRole currentRole = SecurityUtils.getCurrentUserRole()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+
+        Expense expense = expenseRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("EXPENSE_NOT_FOUND", "Expense not found with id: " + id));
 
         if (expense.getCancelledAt() != null) {
             throw new BusinessRuleException("EXPENSE_ALREADY_CANCELLED", "Expense has already been cancelled and cannot be updated");
+        }
+
+        if (currentRole == UserRole.CASHIER_STAFF) {
+            if (expense.getCreatedBy() == null || !expense.getCreatedBy().getId().equals(currentUserId)) {
+                throw new ForbiddenException(
+                        "EXPENSE_EDIT_FORBIDDEN_NOT_CREATOR",
+                        "You can only edit expenses created by yourself");
+            }
+
+            LocalDate today = LocalDate.now();
+            if (expense.getCreatedAt() == null
+                    || !expense.getCreatedAt().toLocalDate().equals(today)
+                    || expense.getExpenseDate() == null
+                    || !expense.getExpenseDate().equals(today)) {
+                throw new BusinessRuleException(
+                        "EXPENSE_EDIT_DATE_EXPIRED",
+                        "Cashier can only edit expenses created for today");
+            }
+
+            if (request.getExpenseDate() == null || !request.getExpenseDate().equals(today)) {
+                throw new BusinessRuleException(
+                        "EXPENSE_CASHIER_DATE_MUST_BE_TODAY",
+                        "Cashier can only set expense date to today");
+            }
         }
 
         expenseMapper.updateEntity(expense, request);
@@ -78,7 +119,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     @Override
     @Transactional
     public ExpenseResponse cancelExpense(Long id, CancelExpenseRequest request) {
-        Expense expense = expenseRepository.findById(id)
+        Expense expense = expenseRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("EXPENSE_NOT_FOUND", "Expense not found with id: " + id));
 
         if (expense.getCancelledAt() != null) {

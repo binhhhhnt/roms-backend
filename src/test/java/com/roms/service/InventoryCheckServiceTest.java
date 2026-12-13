@@ -173,4 +173,59 @@ class InventoryCheckServiceTest {
         assertThatThrownBy(() -> inventoryCheckService.getInventoryCheckById(999L))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("Inventory staff checkedAt is forced to current server time even if past date is sent")
+    void createInventoryCheck_InventoryStaff_ForcesCurrentCheckedAt() {
+        LocalDateTime pastDate = LocalDateTime.now().minusDays(5);
+        CreateInventoryCheckRequest request = CreateInventoryCheckRequest.builder()
+                .checkedAt(pastDate)
+                .items(List.of(
+                        InventoryCheckItemRequest.builder()
+                                .ingredientId(5L)
+                                .actualQuantity(new BigDecimal("20.000"))
+                                .build()
+                ))
+                .build();
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(staff));
+        when(inventoryCheckRepository.save(any())).thenAnswer(inv -> {
+            InventoryCheck c = inv.getArgument(0);
+            c.setId(102L);
+            return c;
+        });
+        when(ingredientRepository.findByIdWithPessimisticLock(5L)).thenReturn(Optional.of(flour));
+        when(inventoryCheckItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        InventoryCheckResponse response = inventoryCheckService.createInventoryCheck(request, 10L);
+        assertThat(response.getCheckedAt()).isAfter(pastDate);
+    }
+
+    @Test
+    @DisplayName("Owner can specify custom checkedAt timestamp")
+    void createInventoryCheck_Owner_UsesProvidedCheckedAt() {
+        User owner = User.builder().id(1L).username("owner").role(UserRole.OWNER).build();
+        LocalDateTime customDate = LocalDateTime.now().minusDays(2).withNano(0);
+        CreateInventoryCheckRequest request = CreateInventoryCheckRequest.builder()
+                .checkedAt(customDate)
+                .items(List.of(
+                        InventoryCheckItemRequest.builder()
+                                .ingredientId(5L)
+                                .actualQuantity(new BigDecimal("20.000"))
+                                .build()
+                ))
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(owner));
+        when(inventoryCheckRepository.save(any())).thenAnswer(inv -> {
+            InventoryCheck c = inv.getArgument(0);
+            c.setId(103L);
+            return c;
+        });
+        when(ingredientRepository.findByIdWithPessimisticLock(5L)).thenReturn(Optional.of(flour));
+        when(inventoryCheckItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        InventoryCheckResponse response = inventoryCheckService.createInventoryCheck(request, 1L);
+        assertThat(response.getCheckedAt()).isEqualTo(customDate);
+    }
 }

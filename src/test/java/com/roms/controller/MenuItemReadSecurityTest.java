@@ -111,7 +111,8 @@ class MenuItemReadSecurityTest {
         var page = PageRequest.of(1, 5, Sort.by(Sort.Order.desc("price"), Sort.Order.asc("id")));
         when(menus.findCatalog(4L, EnumSet.of(MenuItemStatus.AVAILABLE), null, true, true, page)).thenReturn(new PageImpl<>(List.of(menu), page, 6));
         when(images.findCatalogImages(List.of(8L))).thenReturn(List.of());
-        when(availability.checkSellability(8L, 2)).thenReturn(MenuItemSellabilityResponse.builder().sellable(false).requestedQuantity(2).build());
+        when(availability.checkSellabilityBatch(List.of(menu), 2))
+                .thenReturn(java.util.Map.of(8L, MenuItemSellabilityResponse.builder().sellable(false).requestedQuantity(2).build()));
         mvc.perform(get("/api/menu-items").header("Authorization", "Bearer " + token).param("categoryId", "4")
                 .param("status", "AVAILABLE").param("quantity", "2").param("page", "1").param("size", "5").param("sort", "price,desc"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.page").value(1))
@@ -180,7 +181,8 @@ class MenuItemReadSecurityTest {
         when(menus.findCatalog(4L, EnumSet.of(MenuItemStatus.DISCONTINUED), null, false, false, page))
                 .thenReturn(new PageImpl<>(List.of(menu), page, 3));
         when(images.findCatalogImages(List.of(8L))).thenReturn(List.of());
-        when(availability.checkSellability(8L, 1)).thenReturn(MenuItemSellabilityResponse.builder().sellable(false).requestedQuantity(1).build());
+        when(availability.checkSellabilityBatch(List.of(menu), 1))
+                .thenReturn(java.util.Map.of(8L, MenuItemSellabilityResponse.builder().sellable(false).requestedQuantity(1).build()));
         mvc.perform(get("/api/menu-items").header("Authorization", "Bearer " + ownerToken)
                         .param("categoryId", "4").param("status", "DISCONTINUED").param("page", "1").param("size", "1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.page").value(1))

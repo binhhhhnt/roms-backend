@@ -34,7 +34,7 @@ public class ReturnOrderItemsRequest {
         @Min(value = 0, message = "Return quantity must be at least 0")
         private Integer returnQuantity;
 
-        @Size(max = 255, message = "reason must not exceed 255 characters")
+        @Size(max = 500, message = "reason must not exceed 500 characters")
         private String reason;
 
         public ItemReturnDto(Long orderItemId, Integer returnQuantity) {

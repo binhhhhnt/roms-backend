@@ -25,6 +25,6 @@ public class CreateProductionBatchRequest {
     @DecimalMin(value = "0.001", message = "Target yield must be > 0")
     private BigDecimal targetYield;
 
-    @Size(max = 500, message = "Note must not exceed 500 characters")
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
     private String note;
 }

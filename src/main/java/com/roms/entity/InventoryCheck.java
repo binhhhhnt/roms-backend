@@ -38,7 +38,7 @@ public class InventoryCheck {
     @Column(name = "checked_at", nullable = false)
     private LocalDateTime checkedAt;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
     @CreationTimestamp

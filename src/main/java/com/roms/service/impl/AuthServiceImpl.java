@@ -72,7 +72,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new UnauthorizedException("Account is inactive");
+            throw new UnauthorizedException("Invalid username or password");
         }
 
         boolean isTableAccount = (user.getRole() == UserRole.TABLE_ACCOUNT);

@@ -69,7 +69,7 @@ public class OrderItem {
     @JoinColumn(name = "returned_by")
     private User returnedBy;
 
-    @Column(name = "return_reason", length = 255)
+    @Column(name = "return_reason", length = 500)
     private String returnReason;
 
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
@@ -83,7 +83,7 @@ public class OrderItem {
     @Builder.Default
     private Boolean isVatInclusive = true;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", length = 500)
     private String note;
 
     @Enumerated(EnumType.STRING)
@@ -91,7 +91,7 @@ public class OrderItem {
     @Builder.Default
     private OrderItemStatus status = OrderItemStatus.PENDING;
 
-    @Column(name = "termination_reason", length = 255)
+    @Column(name = "termination_reason", length = 500)
     private String terminationReason;
 
     @ManyToOne(fetch = FetchType.LAZY)

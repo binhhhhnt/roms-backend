@@ -14,6 +14,6 @@ import lombok.Setter;
 @Builder
 public class CompleteProductionBatchRequest {
 
-    @Size(max = 500, message = "Note must not exceed 500 characters")
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
     private String note;
 }

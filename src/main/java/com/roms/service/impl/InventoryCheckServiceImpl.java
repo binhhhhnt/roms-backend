@@ -7,12 +7,14 @@ import com.roms.entity.Ingredient;
 import com.roms.entity.InventoryCheck;
 import com.roms.entity.InventoryCheckItem;
 import com.roms.entity.User;
+import com.roms.enums.UserRole;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.mapper.InventoryCheckMapper;
 import com.roms.repository.IngredientRepository;
 import com.roms.repository.InventoryCheckItemRepository;
 import com.roms.repository.InventoryCheckRepository;
 import com.roms.repository.UserRepository;
+import com.roms.security.SecurityUtils;
 import com.roms.service.InventoryCheckService;
 import com.roms.service.StockMovementService;
 import com.roms.service.MenuAvailabilityService;
@@ -73,9 +75,13 @@ public class InventoryCheckServiceImpl implements InventoryCheckService {
                     .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
         }
 
-        LocalDateTime checkedAt = request.getCheckedAt() != null
-                ? request.getCheckedAt()
-                : LocalDateTime.now();
+        UserRole currentRole = user != null
+                ? user.getRole()
+                : SecurityUtils.getCurrentUserRole().orElse(null);
+
+        LocalDateTime checkedAt = currentRole == UserRole.INVENTORY_STAFF
+                ? LocalDateTime.now()
+                : (request.getCheckedAt() != null ? request.getCheckedAt() : LocalDateTime.now());
 
         InventoryCheck check = InventoryCheck.builder()
                 .checkedBy(user)

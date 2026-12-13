@@ -21,6 +21,6 @@ public class CreateOrderItemRequest {
     @Min(value = 1, message = "quantity must be at least 1")
     private Integer quantity;
 
-    @Size(max = 255, message = "note must not exceed 255 characters")
+    @Size(max = 500, message = "note must not exceed 500 characters")
     private String note;
 }

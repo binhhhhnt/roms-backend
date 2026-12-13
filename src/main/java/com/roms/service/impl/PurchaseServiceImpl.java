@@ -11,6 +11,7 @@ import com.roms.entity.Purchase;
 import com.roms.entity.PurchaseItem;
 import com.roms.entity.User;
 import com.roms.enums.IngredientType;
+import com.roms.enums.UserRole;
 import com.roms.exception.BusinessRuleException;
 import com.roms.exception.ResourceNotFoundException;
 import com.roms.mapper.PurchaseMapper;
@@ -81,6 +82,18 @@ public class PurchaseServiceImpl implements PurchaseService {
         if (userId != null) {
             user = userRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
+        }
+
+        UserRole currentRole = user != null
+                ? user.getRole()
+                : SecurityUtils.getCurrentUserRole().orElse(null);
+        if (currentRole == UserRole.INVENTORY_STAFF) {
+            LocalDate today = LocalDate.now();
+            if (request.getPurchaseDate() == null || !request.getPurchaseDate().equals(today)) {
+                throw new BusinessRuleException(
+                        "PURCHASE_STAFF_DATE_MUST_BE_TODAY",
+                        "Inventory staff can only create purchases for today");
+            }
         }
 
         Purchase purchase = Purchase.builder()

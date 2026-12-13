@@ -51,7 +51,7 @@ public class Purchase {
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
 
-    @Column(name = "note", length = 255)
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
     @Column(name = "cancelled_at")
@@ -61,7 +61,7 @@ public class Purchase {
     @JoinColumn(name = "cancelled_by")
     private User cancelledBy;
 
-    @Column(name = "cancel_reason", length = 600)
+    @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
     @CreationTimestamp

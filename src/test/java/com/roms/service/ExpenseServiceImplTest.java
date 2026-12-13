@@ -174,7 +174,7 @@ class ExpenseServiceImplTest {
                 .note("Bao gồm VAT")
                 .build();
 
-        when(expenseRepository.findById(10L)).thenReturn(Optional.of(activeExpense));
+        when(expenseRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(activeExpense));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ExpenseResponse response = expenseService.updateExpense(10L, request);
@@ -198,7 +198,7 @@ class ExpenseServiceImplTest {
                 .expenseDate(LocalDate.now())
                 .build();
 
-        when(expenseRepository.findById(20L)).thenReturn(Optional.of(cancelledExpense));
+        when(expenseRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(cancelledExpense));
 
         assertThatThrownBy(() -> expenseService.updateExpense(20L, request))
                 .isInstanceOf(BusinessRuleException.class)
@@ -216,7 +216,7 @@ class ExpenseServiceImplTest {
                 .expenseDate(LocalDate.now())
                 .build();
 
-        when(expenseRepository.findById(999L)).thenReturn(Optional.empty());
+        when(expenseRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> expenseService.updateExpense(999L, request))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -230,7 +230,7 @@ class ExpenseServiceImplTest {
                 .cancelReason("Chi sai mục đích, đã hoàn tiền lại")
                 .build();
 
-        when(expenseRepository.findById(10L)).thenReturn(Optional.of(activeExpense));
+        when(expenseRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(activeExpense));
         when(userRepository.findById(1L)).thenReturn(Optional.of(testOwner));
         when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -253,7 +253,7 @@ class ExpenseServiceImplTest {
                 .cancelReason("Hủy lần hai")
                 .build();
 
-        when(expenseRepository.findById(20L)).thenReturn(Optional.of(cancelledExpense));
+        when(expenseRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(cancelledExpense));
 
         assertThatThrownBy(() -> expenseService.cancelExpense(20L, request))
                 .isInstanceOf(BusinessRuleException.class)
@@ -323,5 +323,183 @@ class ExpenseServiceImplTest {
         assertThatThrownBy(() -> expenseService.getExpenses(null, null, "UNKNOWN_STATUS", pageable))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Invalid status filter. Allowed values: ALL, ACTIVE, CANCELLED");
+    }
+
+    private void authenticateAsCashier(Long userId, String username) {
+        UserPrincipal cashierPrincipal = UserPrincipal.builder()
+                .id(userId)
+                .username(username)
+                .role(UserRole.CASHIER_STAFF)
+                .sessionId(200L)
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(cashierPrincipal, null, cashierPrincipal.getAuthorities())
+        );
+    }
+
+    @Test
+    @DisplayName("createExpense - cashier can create expense for today")
+    void createExpense_asCashier_todaySuccess() {
+        authenticateAsCashier(2L, "cashier");
+        User cashier = User.builder()
+                .id(2L)
+                .username("cashier")
+                .fullName("Thu Ngân")
+                .role(UserRole.CASHIER_STAFF)
+                .isActive(true)
+                .build();
+
+        CreateExpenseRequest request = CreateExpenseRequest.builder()
+                .name("Mua đá")
+                .amount(new BigDecimal("50000.00"))
+                .expenseDate(LocalDate.now())
+                .build();
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(cashier));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> {
+            Expense toSave = invocation.getArgument(0);
+            toSave.setId(31L);
+            return toSave;
+        });
+
+        ExpenseResponse response = expenseService.createExpense(request);
+        assertThat(response.getId()).isEqualTo(31L);
+        assertThat(response.getCreatedById()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("createExpense - cashier cannot create expense for non-today date")
+    void createExpense_asCashier_pastDateRejected() {
+        authenticateAsCashier(2L, "cashier");
+        CreateExpenseRequest request = CreateExpenseRequest.builder()
+                .name("Chi phí hôm qua")
+                .amount(new BigDecimal("50000.00"))
+                .expenseDate(LocalDate.now().minusDays(1))
+                .build();
+
+        assertThatThrownBy(() -> expenseService.createExpense(request))
+                .isInstanceOf(BusinessRuleException.class)
+                .satisfies(ex -> assertThat(((BusinessRuleException) ex).getCode())
+                        .isEqualTo("EXPENSE_CASHIER_DATE_MUST_BE_TODAY"));
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateExpense - cashier can update own expense created today")
+    void updateExpense_asCashier_ownTodaySuccess() {
+        authenticateAsCashier(2L, "cashier");
+        User cashier = User.builder().id(2L).username("cashier").fullName("Thu Ngân").role(UserRole.CASHIER_STAFF).build();
+        Expense cashierTodayExpense = Expense.builder()
+                .id(11L)
+                .name("Mua đá")
+                .amount(new BigDecimal("50000.00"))
+                .expenseDate(LocalDate.now())
+                .createdBy(cashier)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+
+        UpdateExpenseRequest request = UpdateExpenseRequest.builder()
+                .name("Mua đá sạch")
+                .amount(new BigDecimal("60000.00"))
+                .expenseDate(LocalDate.now())
+                .build();
+
+        when(expenseRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(cashierTodayExpense));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExpenseResponse response = expenseService.updateExpense(11L, request);
+        assertThat(response.getName()).isEqualTo("Mua đá sạch");
+        assertThat(response.getAmount()).isEqualByComparingTo("60000.00");
+    }
+
+    @Test
+    @DisplayName("updateExpense - cashier cannot update expense created by someone else")
+    void updateExpense_asCashier_notCreatorForbidden() {
+        authenticateAsCashier(2L, "cashier");
+        Expense ownerTodayExpense = Expense.builder()
+                .id(12L)
+                .name("Chi phí của chủ")
+                .amount(new BigDecimal("100000.00"))
+                .expenseDate(LocalDate.now())
+                .createdBy(testOwner)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        UpdateExpenseRequest request = UpdateExpenseRequest.builder()
+                .name("Cố tình sửa")
+                .amount(new BigDecimal("200000.00"))
+                .expenseDate(LocalDate.now())
+                .build();
+
+        when(expenseRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(ownerTodayExpense));
+
+        assertThatThrownBy(() -> expenseService.updateExpense(12L, request))
+                .isInstanceOf(ForbiddenException.class)
+                .satisfies(ex -> assertThat(((ForbiddenException) ex).getCode())
+                        .isEqualTo("EXPENSE_EDIT_FORBIDDEN_NOT_CREATOR"));
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateExpense - cashier cannot update own expense from previous day")
+    void updateExpense_asCashier_expiredDateRejected() {
+        authenticateAsCashier(2L, "cashier");
+        User cashier = User.builder().id(2L).username("cashier").fullName("Thu Ngân").role(UserRole.CASHIER_STAFF).build();
+        Expense oldExpense = Expense.builder()
+                .id(13L)
+                .name("Chi phí cũ")
+                .amount(new BigDecimal("100000.00"))
+                .expenseDate(LocalDate.now().minusDays(1))
+                .createdBy(cashier)
+                .createdAt(LocalDateTime.now().minusDays(1))
+                .build();
+
+        UpdateExpenseRequest request = UpdateExpenseRequest.builder()
+                .name("Sửa chi phí cũ")
+                .amount(new BigDecimal("200000.00"))
+                .expenseDate(LocalDate.now())
+                .build();
+
+        when(expenseRepository.findByIdForUpdate(13L)).thenReturn(Optional.of(oldExpense));
+
+        assertThatThrownBy(() -> expenseService.updateExpense(13L, request))
+                .isInstanceOf(BusinessRuleException.class)
+                .satisfies(ex -> assertThat(((BusinessRuleException) ex).getCode())
+                        .isEqualTo("EXPENSE_EDIT_DATE_EXPIRED"));
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateExpense - cashier cannot change expenseDate to non-today")
+    void updateExpense_asCashier_changeDateToPastRejected() {
+        authenticateAsCashier(2L, "cashier");
+        User cashier = User.builder().id(2L).username("cashier").fullName("Thu Ngân").role(UserRole.CASHIER_STAFF).build();
+        Expense todayExpense = Expense.builder()
+                .id(14L)
+                .name("Chi phí hôm nay")
+                .amount(new BigDecimal("100000.00"))
+                .expenseDate(LocalDate.now())
+                .createdBy(cashier)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        UpdateExpenseRequest request = UpdateExpenseRequest.builder()
+                .name("Đẩy lùi ngày")
+                .amount(new BigDecimal("100000.00"))
+                .expenseDate(LocalDate.now().minusDays(2))
+                .build();
+
+        when(expenseRepository.findByIdForUpdate(14L)).thenReturn(Optional.of(todayExpense));
+
+        assertThatThrownBy(() -> expenseService.updateExpense(14L, request))
+                .isInstanceOf(BusinessRuleException.class)
+                .satisfies(ex -> assertThat(((BusinessRuleException) ex).getCode())
+                        .isEqualTo("EXPENSE_CASHIER_DATE_MUST_BE_TODAY"));
+
+        verify(expenseRepository, never()).save(any());
     }
 }

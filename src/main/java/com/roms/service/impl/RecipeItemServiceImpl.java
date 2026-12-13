@@ -66,7 +66,7 @@ public class RecipeItemServiceImpl implements RecipeItemService {
     public RecipeResponse getRecipe(Long menuItemId) {
         MenuItem menuItem = menuItemRepository.findById(menuItemId)
                 .orElseThrow(() -> new ResourceNotFoundException("MENU_ITEM_NOT_FOUND", "MenuItem not found with id: " + menuItemId));
-        List<RecipeItem> items = recipeItemRepository.findByMenuItemId(menuItemId);
+        List<RecipeItem> items = recipeItemRepository.findByMenuItemIdWithIngredient(menuItemId);
         return recipeItemMapper.toResponse(menuItem, items);
     }
 
