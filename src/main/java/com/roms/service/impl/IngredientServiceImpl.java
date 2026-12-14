@@ -100,6 +100,10 @@ public class IngredientServiceImpl implements IngredientService {
     public List<IngredientResponse> importIngredients(List<CreateIngredientRequest> requests) {
         var names = new HashSet<String>();
         for (var request : requests) {
+            if (request.getIngredientType() == IngredientType.PREPARATION || request.getExpectedYield() != null) {
+                throw new BusinessRuleException("PREPARATION_EXCEL_IMPORT_NOT_SUPPORTED",
+                        "Không hỗ trợ nhập bán thành phẩm qua Excel, vui lòng tạo kèm công thức trên giao diện");
+            }
             String name = request.getName().trim();
             if (!names.add(name.toLowerCase(Locale.ROOT))) {
                 throw new BusinessRuleException("DUPLICATE_INGREDIENT_NAME",
