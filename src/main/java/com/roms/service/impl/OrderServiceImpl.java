@@ -392,12 +392,17 @@ public class OrderServiceImpl implements OrderService {
         }
 
         List<Order> orders = orderRepository.findOrdersFiltered(targetSessionId, status);
+        if (orders.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrderIdInWithMenuItem(orderIds)
+                .stream()
+                .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
 
         return orders.stream()
-                .map(o -> {
-                    List<OrderItem> items = orderItemRepository.findByOrderIdWithMenuItem(o.getId());
-                    return mapToOrderResponse(o, items);
-                })
+                .map(o -> mapToOrderResponse(o, itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
@@ -461,27 +466,17 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderResponse cancelOrder(Long id, CancelOrderRequest request) {
-        Order order = orderRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
-        refreshEntity(order);
-
         UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
                 .orElseThrow(() -> new ForbiddenException("Authentication required"));
 
         UserRole role = currentUser.getRole();
-        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF
-                && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
+        if (role != UserRole.SERVICE_STAFF && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
             throw new ForbiddenException("Role '" + role + "' is not permitted to cancel orders");
         }
 
-        if (role == UserRole.TABLE_ACCOUNT) {
-            Long sessionTableId = order.getServiceSession().getTable() != null
-                    ? order.getServiceSession().getTable().getId()
-                    : null;
-            if (!Objects.equals(currentUser.getTableId(), sessionTableId)) {
-                throw new ForbiddenException("Cannot cancel order from other tables");
-            }
-        }
+        Order order = orderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
+        refreshEntity(order);
 
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new BusinessRuleException("INVALID_ORDER_STATUS",
@@ -513,6 +508,14 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public OrderItemResponse cancelOrderItem(Long orderId, Long itemId, CancelOrderItemRequest request) {
+        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
+                .orElseThrow(() -> new ForbiddenException("Authentication required"));
+
+        UserRole role = currentUser.getRole();
+        if (role != UserRole.SERVICE_STAFF && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
+            throw new ForbiddenException("Role '" + role + "' is not permitted to cancel order items");
+        }
+
         // Lock parent order first (Order -> OrderItem) to match KitchenServiceImpl and prevent lost updates
         Order parentOrder = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
@@ -526,27 +529,9 @@ public class OrderServiceImpl implements OrderService {
             throw new ResourceNotFoundException("Order item #" + itemId + " does not belong to Order #" + orderId);
         }
 
-        UserPrincipal currentUser = SecurityUtils.getCurrentUserPrincipal()
-                .orElseThrow(() -> new ForbiddenException("Authentication required"));
-
-        UserRole role = currentUser.getRole();
-        if (role != UserRole.TABLE_ACCOUNT && role != UserRole.SERVICE_STAFF
-                && role != UserRole.CASHIER_STAFF && role != UserRole.OWNER) {
-            throw new ForbiddenException("Role '" + role + "' is not permitted to cancel order items");
-        }
-
-        if (role == UserRole.TABLE_ACCOUNT) {
-            Long sessionTableId = item.getOrder().getServiceSession().getTable() != null
-                    ? item.getOrder().getServiceSession().getTable().getId()
-                    : null;
-            if (!Objects.equals(currentUser.getTableId(), sessionTableId)) {
-                throw new ForbiddenException("Cannot cancel item from other tables");
-            }
-        }
-
         OrderItemStatus oldItemStatus = item.getStatus();
         if (oldItemStatus != OrderItemStatus.PENDING) {
-            String msg = (oldItemStatus == OrderItemStatus.COOKING && role != UserRole.TABLE_ACCOUNT)
+            String msg = (oldItemStatus == OrderItemStatus.COOKING)
                     ? "Món đang chế biến, vui lòng gửi yêu cầu hủy xuống Bếp duyệt"
                     : "Only PENDING order items can be cancelled. Current status: " + oldItemStatus;
             throw new BusinessRuleException("INVALID_ORDER_ITEM_STATUS", msg);
