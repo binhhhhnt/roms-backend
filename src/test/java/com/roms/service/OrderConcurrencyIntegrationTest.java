@@ -305,7 +305,7 @@ class OrderConcurrencyIntegrationTest {
 
         for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
-                authenticate(tableUser, testSession.getId());
+                authenticate(serviceStaffUser, testSession.getId());
                 readyLatch.countDown();
                 try {
                     startLatch.await();
@@ -365,7 +365,7 @@ class OrderConcurrencyIntegrationTest {
         assertThat(item1Cooking.getStatus()).isEqualTo(OrderItemStatus.COOKING);
 
         // Step 3: Cancelling order when it is COOKING must fail with 409 Conflict
-        authenticate(tableUser, testSession.getId());
+        authenticate(serviceStaffUser, testSession.getId());
         assertThatThrownBy(() -> orderService.cancelOrder(orderId, new CancelOrderRequest("Hủy giữa chừng")))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Only PENDING orders can be cancelled");
@@ -418,7 +418,7 @@ class OrderConcurrencyIntegrationTest {
         Long item2Id = orderRes.getItems().get(1).getId();
 
         // Cancel Item 2 while PENDING (restores stock)
-        authenticate(tableUser, testSession.getId());
+        authenticate(serviceStaffUser, testSession.getId());
         orderService.cancelOrderItem(orderId, item2Id, new CancelOrderItemRequest("Khách hủy món 2"));
 
         // Advance Item 1: PENDING -> COOKING -> READY (also transitions order to COOKING)

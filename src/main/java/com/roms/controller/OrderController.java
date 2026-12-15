@@ -67,7 +67,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
             @PathVariable("id") Long id,
             @RequestBody(required = false) CancelOrderRequest request) {
@@ -76,7 +76,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/items/{itemId}/cancel")
-    @PreAuthorize("hasAnyRole('TABLE_ACCOUNT', 'SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
+    @PreAuthorize("hasAnyRole('SERVICE_STAFF', 'CASHIER_STAFF', 'OWNER')")
     public ResponseEntity<ApiResponse<OrderItemResponse>> cancelOrderItem(
             @PathVariable("id") Long id,
             @PathVariable("itemId") Long itemId,

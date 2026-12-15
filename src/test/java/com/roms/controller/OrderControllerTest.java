@@ -181,11 +181,10 @@ class OrderControllerTest {
     }
 
     @Test
-    @DisplayName("Cancel PENDING order: returns 200 OK and CANCELLED status; second cancel returns 409 Conflict")
-    void cancelPendingOrderWorkflow() throws Exception {
-        String token = loginAndGetToken("table_t01", "Password@123");
+    @DisplayName("TABLE_ACCOUNT cannot cancel PENDING order or item (403 Forbidden)")
+    void tableAccountCannotCancelOrderOrItem() throws Exception {
+        String tableToken = loginAndGetToken("table_t01", "Password@123");
 
-        // 1. Create order
         String orderBody = String.format("""
                 {
                     "sessionId": %d,
@@ -194,7 +193,49 @@ class OrderControllerTest {
                 """, activeSessionTable1.getId());
 
         MvcResult createResult = mockMvc.perform(post("/api/orders")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tableToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode createNode = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        long orderId = createNode.path("data").path("id").asLong();
+        long itemId = createNode.path("data").path("items").get(0).path("id").asLong();
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tableToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Đặt nhầm món\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+        mockMvc.perform(post("/api/orders/" + orderId + "/items/" + itemId + "/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tableToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Đặt nhầm món\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("Cancel PENDING order by SERVICE_STAFF: returns 200 OK and CANCELLED status; second cancel returns 409 Conflict")
+    void cancelPendingOrderWorkflow() throws Exception {
+        String tableToken = loginAndGetToken("table_t01", "Password@123");
+        String serviceToken = loginAndGetToken("service01", "Password@123");
+
+        // 1. Create order as TABLE_ACCOUNT
+        String orderBody = String.format("""
+                {
+                    "sessionId": %d,
+                    "items": [{"menuItemId": 1, "quantity": 1}]
+                }
+                """, activeSessionTable1.getId());
+
+        MvcResult createResult = mockMvc.perform(post("/api/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tableToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(orderBody))
                 .andExpect(status().isCreated())
@@ -203,9 +244,9 @@ class OrderControllerTest {
         JsonNode createNode = objectMapper.readTree(createResult.getResponse().getContentAsString());
         long orderId = createNode.path("data").path("id").asLong();
 
-        // 2. Cancel order
+        // 2. Cancel order as SERVICE_STAFF
         mockMvc.perform(post("/api/orders/" + orderId + "/cancel")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Đặt nhầm món\"}"))
                 .andExpect(status().isOk())
@@ -215,7 +256,7 @@ class OrderControllerTest {
 
         // 3. Second cancellation attempts must yield 409 Conflict
         mockMvc.perform(post("/api/orders/" + orderId + "/cancel")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Hủy tiếp\"}"))
                 .andExpect(status().isConflict())
