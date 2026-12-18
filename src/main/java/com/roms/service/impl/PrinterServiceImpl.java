@@ -157,6 +157,35 @@ public class PrinterServiceImpl implements PrinterService {
         return (paperSize == null || paperSize.isBlank()) ? "K80" : paperSize.trim().toUpperCase();
     }
 
+    private static List<PrintJobEvent.PrintJobItemDto> groupReceiptItems(List<PrintJobEvent.PrintJobItemDto> items) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        Map<String, PrintJobEvent.PrintJobItemDto> grouped = new LinkedHashMap<>();
+        for (PrintJobEvent.PrintJobItemDto item : items) {
+            if (item == null) continue;
+            String name = item.getItemName() != null ? item.getItemName().trim() : "";
+            BigDecimal price = item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO;
+            String key = name + "::" + price.stripTrailingZeros().toPlainString();
+            int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+            BigDecimal sub = item.getSubtotal() != null ? item.getSubtotal() : price.multiply(BigDecimal.valueOf(qty));
+
+            PrintJobEvent.PrintJobItemDto existing = grouped.get(key);
+            if (existing != null) {
+                existing.setQuantity((existing.getQuantity() != null ? existing.getQuantity() : 0) + qty);
+                existing.setSubtotal((existing.getSubtotal() != null ? existing.getSubtotal() : BigDecimal.ZERO).add(sub));
+            } else {
+                grouped.put(key, PrintJobEvent.PrintJobItemDto.builder()
+                        .itemName(item.getItemName())
+                        .quantity(qty)
+                        .unitPrice(price)
+                        .subtotal(sub)
+                        .build());
+            }
+        }
+        return new ArrayList<>(grouped.values());
+    }
+
     private boolean isPrintAgentOnline() {
         return printAgentRegistryService != null
                 && stompEventPublisher != null
@@ -223,14 +252,14 @@ public class PrinterServiceImpl implements PrinterService {
                     .cashierName(bill.getCreatedByName())
                     .openedAt(bill.getOpenedAt() != null ? bill.getOpenedAt().format(DATE_TIME_FORMATTER) : null)
                     .closedAt(bill.getClosedAt() != null ? bill.getClosedAt().format(DATE_TIME_FORMATTER) : null)
-                    .items(bill.getItems() == null ? List.of() : bill.getItems().stream()
+                    .items(groupReceiptItems(bill.getItems() == null ? List.of() : bill.getItems().stream()
                             .map(i -> PrintJobEvent.PrintJobItemDto.builder()
                                     .itemName(i.getItemName())
                                     .quantity(i.getQuantity())
                                     .unitPrice(i.getUnitPrice())
                                     .subtotal(i.getSubtotal())
                                     .build())
-                            .toList())
+                            .toList()))
                     .amountBeforeDiscount(
                             bill.getAmountBeforeDiscount() != null
                                     ? bill.getAmountBeforeDiscount()
@@ -315,14 +344,14 @@ public class PrinterServiceImpl implements PrinterService {
                     .tableCode(preview.getTableCode())
                     .openedAt(preview.getOpenedAt() != null ? preview.getOpenedAt().format(DATE_TIME_FORMATTER) : null)
                     .closedAt(LocalDateTime.now().format(DATE_TIME_FORMATTER))
-                    .items(preview.getItems() == null ? List.of() : preview.getItems().stream()
+                    .items(groupReceiptItems(preview.getItems() == null ? List.of() : preview.getItems().stream()
                             .map(i -> PrintJobEvent.PrintJobItemDto.builder()
                                     .itemName(i.getItemName())
                                     .quantity(i.getQuantity())
                                     .unitPrice(i.getUnitPrice())
                                     .subtotal(i.getSubtotal())
                                     .build())
-                            .toList())
+                            .toList()))
                     .amountBeforeDiscount(preview.getSubtotal() != null ? preview.getSubtotal() : preview.getAmountBeforeDiscount())
                     .discountAmount(discount)
                     .promotionCode(request != null ? request.getPromotionCode() : null)
@@ -672,8 +701,16 @@ public class PrinterServiceImpl implements PrinterService {
 
             g2d.setFont(new Font("SansSerif", Font.PLAIN, 8));
             if (bill.getItems() != null) {
+                List<PrintJobEvent.PrintJobItemDto> groupedItems = groupReceiptItems(bill.getItems().stream()
+                        .map(i -> PrintJobEvent.PrintJobItemDto.builder()
+                                .itemName(i.getItemName())
+                                .quantity(i.getQuantity())
+                                .unitPrice(i.getUnitPrice())
+                                .subtotal(i.getSubtotal())
+                                .build())
+                        .toList());
                 int idx = 1;
-                for (var item : bill.getItems()) {
+                for (var item : groupedItems) {
                     y = drawItemRow(g2d, idx++, item.getItemName(), item.getQuantity(), item.getUnitPrice(),
                             item.getSubtotal(), y, startX, width);
                 }
@@ -777,8 +814,16 @@ public class PrinterServiceImpl implements PrinterService {
 
             g2d.setFont(new Font("SansSerif", Font.PLAIN, 8));
             if (preview.getItems() != null) {
+                List<PrintJobEvent.PrintJobItemDto> groupedItems = groupReceiptItems(preview.getItems().stream()
+                        .map(i -> PrintJobEvent.PrintJobItemDto.builder()
+                                .itemName(i.getItemName())
+                                .quantity(i.getQuantity())
+                                .unitPrice(i.getUnitPrice())
+                                .subtotal(i.getSubtotal())
+                                .build())
+                        .toList());
                 int idx = 1;
-                for (BillPreviewItemDto item : preview.getItems()) {
+                for (var item : groupedItems) {
                     y = drawItemRow(g2d, idx++, item.getItemName(), item.getQuantity(), item.getUnitPrice(),
                             item.getSubtotal(), y, startX, width);
                 }
