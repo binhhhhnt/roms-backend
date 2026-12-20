@@ -110,6 +110,38 @@ class MenuContextServiceImplTest {
     }
 
     @Test
+    @DisplayName("should exclude items without BOM recipe when rebuilding context")
+    void shouldExcludeItemsWithoutBomWhenRebuildingContext() {
+        MenuItem noBomItem = MenuItem.builder()
+                .id(2L)
+                .name("Gà nướng mật ong")
+                .category(mainCategory)
+                .price(new BigDecimal("120000"))
+                .description("Gà nướng thơm ngon")
+                .status(MenuItemStatus.AVAILABLE)
+                .build();
+
+        when(menuContextCacheService.getMenuContext()).thenReturn(Optional.empty());
+        when(menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED))
+                .thenReturn(List.of(phoBo, noBomItem));
+
+        RecipeItem recipeItem = RecipeItem.builder()
+                .id(100L)
+                .menuItem(phoBo)
+                .ingredient(beef)
+                .quantityRequired(new BigDecimal("150"))
+                .build();
+
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(List.of(1L, 2L)))
+                .thenReturn(List.of(recipeItem));
+
+        String result = menuContextService.getOrBuildContext();
+
+        assertThat(result).contains("Phở bò đặc biệt");
+        assertThat(result).doesNotContain("Gà nướng mật ong");
+    }
+
+    @Test
     @DisplayName("should invalidate cache when requested")
     void shouldInvalidateCache() {
         menuContextService.invalidateContext();

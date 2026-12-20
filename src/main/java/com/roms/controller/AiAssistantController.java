@@ -34,13 +34,14 @@ public class AiAssistantController {
      * Quyền truy cập:
      * - OWNER (Chủ nhà hàng)
      * - SERVICE_STAFF (Nhân viên phục vụ tư vấn cho khách)
+     * - CASHIER_STAFF (Nhân viên thu ngân kiêm phục vụ)
      * - TABLE_ACCOUNT (Tablet đặt tại bàn ăn để thực khách tự tra cứu)
      *
      * @param request DTO chứa các tiêu chí lựa chọn món ăn
      * @return ResponseEntity bọc ApiResponse chứa danh sách món ăn gợi ý kèm lời nhắn AI
      */
     @PostMapping("/recommendations")
-    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'TABLE_ACCOUNT')")
+    @PreAuthorize("hasAnyRole('OWNER', 'SERVICE_STAFF', 'CASHIER_STAFF', 'TABLE_ACCOUNT')")
     public ResponseEntity<ApiResponse<AiRecommendationResponse>> getRecommendations(
             @Valid @RequestBody(required = false) AiRecommendationRequest request) {
 

@@ -19,8 +19,12 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -140,6 +144,16 @@ public class CategoryExcelServiceImpl implements CategoryExcelService {
                 throw new BusinessRuleException("EMPTY_SHEET", "Excel workbook has no sheets");
             }
 
+            record ParsedCategoryRow(Category existing, String name, String description, int displayOrder, boolean isActive) {}
+            Map<String, Category> existingByName = new HashMap<>();
+            for (Category c : categoryRepository.findAllByIsDeletedFalse()) {
+                if (c.getName() != null) {
+                    existingByName.putIfAbsent(c.getName().trim(), c);
+                }
+            }
+
+            List<ParsedCategoryRow> parsedRows = new ArrayList<>();
+            Set<String> seenNames = new HashSet<>();
             int lastRowNum = sheet.getLastRowNum();
             for (int i = 1; i <= lastRowNum; i++) {
                 Row row = sheet.getRow(i);
@@ -161,6 +175,10 @@ public class CategoryExcelServiceImpl implements CategoryExcelService {
                         errors.add("Dòng " + displayRowNumber + ": Tên danh mục tối đa 100 ký tự");
                         continue;
                     }
+                    if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
+                        errors.add("Dòng " + displayRowNumber + ": Trùng tên danh mục '" + name + "' trong file");
+                        continue;
+                    }
 
                     String description = getCellStringValue(row.getCell(1));
                     if (description != null) {
@@ -180,30 +198,45 @@ public class CategoryExcelServiceImpl implements CategoryExcelService {
                     }
 
                     boolean isActive = parseIsActive(getCellStringValue(row.getCell(3)));
-
-                    Optional<Category> existingOpt = categoryRepository.findByNameAndIsDeletedFalse(name);
-                    if (existingOpt.isPresent()) {
-                        Category existing = existingOpt.get();
-                        existing.setDescription(description);
-                        existing.setDisplayOrder(displayOrder);
-                        existing.setIsActive(isActive);
-                        categoryRepository.save(existing);
-                        updatedCount++;
-                    } else {
-                        Category newCategory = Category.builder()
-                                .name(name)
-                                .description(description)
-                                .displayOrder(displayOrder)
-                                .isActive(isActive)
-                                .build();
-                        categoryRepository.save(newCategory);
-                        insertedCount++;
-                    }
+                    parsedRows.add(new ParsedCategoryRow(
+                            existingByName.get(name), name, description, displayOrder, isActive));
                 } catch (Exception ex) {
                     log.warn("Error importing category at row {}: {}", displayRowNumber, ex.getMessage());
                     errors.add("Dòng " + displayRowNumber + ": Lỗi xử lý (" + ex.getMessage() + ")");
                 }
             }
+
+            if (!errors.isEmpty()) {
+                return ExcelImportResultResponse.builder()
+                        .totalRows(totalRows)
+                        .insertedCount(0)
+                        .updatedCount(0)
+                        .errorCount(errors.size())
+                        .errors(errors)
+                        .build();
+            }
+
+            List<Category> toSave = new ArrayList<>(parsedRows.size());
+            for (ParsedCategoryRow parsed : parsedRows) {
+                if (parsed.existing() != null) {
+                    Category existing = parsed.existing();
+                    existing.setDescription(parsed.description());
+                    existing.setDisplayOrder(parsed.displayOrder());
+                    existing.setIsActive(parsed.isActive());
+                    toSave.add(existing);
+                    updatedCount++;
+                } else {
+                    toSave.add(Category.builder()
+                            .name(parsed.name())
+                            .description(parsed.description())
+                            .displayOrder(parsed.displayOrder())
+                            .isActive(parsed.isActive())
+                            .build());
+                    insertedCount++;
+                }
+            }
+
+            categoryRepository.saveAll(toSave);
         } catch (BusinessRuleException bre) {
             throw bre;
         } catch (Exception e) {
