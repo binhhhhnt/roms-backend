@@ -63,6 +63,8 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
 
     Optional<MenuItem> findByName(String name);
 
+    List<MenuItem> findAllByIsDeletedFalse();
+
     Optional<MenuItem> findByNameAndIsDeletedFalse(String name);
 
     /**

@@ -94,14 +94,21 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                         if (!aiReasonsMap.isEmpty()) {
                             List<MenuItem> existingMenuItems = menuItemRepository.findByIdInWithCategory(aiReasonsMap.keySet());
                             Map<Long, MenuItem> menuItemMap = existingMenuItems.stream()
-                                    .filter(item -> item.getStatus() != MenuItemStatus.DISCONTINUED)
+                                    .filter(item -> item.getStatus() == MenuItemStatus.AVAILABLE)
                                     .collect(Collectors.toMap(MenuItem::getId, Function.identity()));
+
+                            Set<Long> itemIdsWithBom = menuItemMap.isEmpty()
+                                    ? Collections.emptySet()
+                                    : recipeItemRepository.findByMenuItemIdInWithIngredient(menuItemMap.keySet()).stream()
+                                            .filter(r -> r.getMenuItem() != null)
+                                            .map(r -> r.getMenuItem().getId())
+                                            .collect(Collectors.toSet());
 
                             for (Map.Entry<Long, String> entry : aiReasonsMap.entrySet()) {
                                 Long menuItemId = entry.getKey();
                                 String reason = entry.getValue();
                                 MenuItem menuItem = menuItemMap.get(menuItemId);
-                                if (menuItem != null && checkLiveSellability(menuItem)) {
+                                if (menuItem != null && itemIdsWithBom.contains(menuItemId)) {
                                     finalRecommendations.add(AiRecommendationItem.builder()
                                             .menuItemId(menuItem.getId())
                                             .name(menuItem.getName())
@@ -142,17 +149,38 @@ public class AiAssistantServiceImpl implements AiAssistantService {
      * dựa trên công thức nguyên liệu và ngữ cảnh câu hỏi.
      */
     private AiRecommendationResponse recommendFromMenuItems(AiRecommendationRequest request) {
-        // Lấy toàn bộ món ăn đang kinh doanh kèm Category
-        List<MenuItem> allActiveItems = menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED);
+        // Lấy toàn bộ món ăn đang ở trạng thái AVAILABLE kèm Category
+        List<MenuItem> candidateItems = menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED).stream()
+                .filter(item -> item.getStatus() == MenuItemStatus.AVAILABLE)
+                .toList();
 
-        // Lọc các món còn hàng và đủ nguyên liệu chế biến (Live Sellability)
-        List<MenuItem> availableItems = allActiveItems.stream()
-                .filter(this::checkLiveSellability)
+        List<Long> candidateIds = candidateItems.stream().map(MenuItem::getId).toList();
+        List<RecipeItem> recipeItems = candidateIds.isEmpty()
+                ? Collections.emptyList()
+                : recipeItemRepository.findByMenuItemIdInWithIngredient(candidateIds);
+
+        Set<Long> itemIdsWithBom = new HashSet<>();
+        Map<Long, List<String>> ingredientsMap = new HashMap<>();
+        for (RecipeItem recipeItem : recipeItems) {
+            if (recipeItem.getMenuItem() == null) {
+                continue;
+            }
+            Long menuItemId = recipeItem.getMenuItem().getId();
+            itemIdsWithBom.add(menuItemId);
+            if (recipeItem.getIngredient() != null && recipeItem.getIngredient().getName() != null) {
+                ingredientsMap.computeIfAbsent(menuItemId, k -> new ArrayList<>())
+                        .add(recipeItem.getIngredient().getName());
+            }
+        }
+
+        // Chỉ giữ các món AVAILABLE và đã có BOM (không kiểm tra tồn kho nguyên liệu)
+        List<MenuItem> availableItems = candidateItems.stream()
+                .filter(item -> itemIdsWithBom.contains(item.getId()))
                 .toList();
 
         if (availableItems.isEmpty()) {
             return AiRecommendationResponse.builder()
-                    .message("Hiện tại các món ăn đang tạm thời cập nhật tồn kho. Quý khách vui lòng gọi nhân viên để được hỗ trợ trực tiếp.")
+                    .message("Hiện tại các món ăn đang tạm thời cập nhật. Quý khách vui lòng gọi nhân viên để được hỗ trợ trực tiếp.")
                     .recommendations(Collections.emptyList())
                     .build();
         }
@@ -185,16 +213,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                     .build();
         }
 
-        // Lấy danh sách nguyên liệu công thức cho từng món ăn
-        List<Long> itemIds = availableItems.stream().map(MenuItem::getId).toList();
-        List<RecipeItem> recipeItems = recipeItemRepository.findByMenuItemIdInWithIngredient(itemIds);
-        Map<Long, List<String>> ingredientsMap = new HashMap<>();
-        for (RecipeItem recipeItem : recipeItems) {
-            if (recipeItem.getIngredient() != null && recipeItem.getIngredient().getName() != null) {
-                ingredientsMap.computeIfAbsent(recipeItem.getMenuItem().getId(), k -> new ArrayList<>())
-                        .add(recipeItem.getIngredient().getName());
-            }
-        }
         for (MenuItem item : availableItems) {
             List<String> list = ingredientsMap.computeIfAbsent(item.getId(), k -> new ArrayList<>());
             if (list.isEmpty()) {
@@ -623,35 +641,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (combined.contains("cam sa") || combined.contains("cam sả") || combined.contains("sả")) list.add("Cam sả");
         if (combined.contains("dua") || combined.contains("dừa")) list.add("Nước dừa");
         return list;
-    }
-
-    /**
-     * Kiểm tra khả năng bán thực tế của món ăn dựa trên trạng thái và tồn kho nguyên liệu công thức.
-     */
-    private boolean checkLiveSellability(MenuItem menuItem) {
-        if (menuItem.getStatus() != MenuItemStatus.AVAILABLE) {
-            return false;
-        }
-
-        List<RecipeItem> recipeItems = recipeItemRepository.findByMenuItemIdWithIngredient(menuItem.getId());
-        if (recipeItems.isEmpty()) {
-            return true;
-        }
-
-        for (RecipeItem recipeItem : recipeItems) {
-            if (recipeItem.getIngredient() == null) {
-                return false;
-            }
-            if (!Boolean.TRUE.equals(recipeItem.getIngredient().getIsActive())) {
-                return false;
-            }
-            if (recipeItem.getIngredient().getCurrentStock() == null ||
-                    recipeItem.getIngredient().getCurrentStock().compareTo(recipeItem.getQuantityRequired()) < 0) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

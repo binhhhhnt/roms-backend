@@ -24,8 +24,12 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -193,6 +197,32 @@ public class MenuItemExcelServiceImpl implements MenuItemExcelService {
                 throw new BusinessRuleException("EMPTY_SHEET", "Excel workbook has no sheets");
             }
 
+            record ParsedMenuItemRow(
+                    MenuItem existing,
+                    String name,
+                    Category category,
+                    BigDecimal price,
+                    BigDecimal vatRate,
+                    String description,
+                    MenuItemStatus status,
+                    boolean isFeatured,
+                    boolean isDirectSale
+            ) {}
+            Map<String, Category> categoryByName = new HashMap<>();
+            for (Category c : categoryRepository.findAllByIsDeletedFalse()) {
+                if (c.getName() != null) {
+                    categoryByName.putIfAbsent(c.getName().trim(), c);
+                }
+            }
+            Map<String, MenuItem> existingByName = new HashMap<>();
+            for (MenuItem m : menuItemRepository.findAllByIsDeletedFalse()) {
+                if (m.getName() != null) {
+                    existingByName.putIfAbsent(m.getName().trim(), m);
+                }
+            }
+
+            List<ParsedMenuItemRow> parsedRows = new ArrayList<>();
+            Set<String> seenNames = new HashSet<>();
             int lastRowNum = sheet.getLastRowNum();
             for (int i = 1; i <= lastRowNum; i++) {
                 Row row = sheet.getRow(i);
@@ -211,6 +241,10 @@ public class MenuItemExcelServiceImpl implements MenuItemExcelService {
                         continue;
                     }
                     name = name.trim();
+                    if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
+                        errors.add("Dòng " + displayRowNumber + ": Trùng tên món '" + name + "' trong file");
+                        continue;
+                    }
 
                     // 2. Danh mục (*)
                     String categoryName = getCellStringValue(row.getCell(1));
@@ -267,50 +301,71 @@ public class MenuItemExcelServiceImpl implements MenuItemExcelService {
                     }
 
                     // Resolve Category - MUST exist in DB, no auto-create
-                    String finalCatName = categoryName;
-                    Optional<Category> categoryOpt = categoryRepository.findByNameAndIsDeletedFalse(finalCatName);
-                    if (categoryOpt.isEmpty()) {
-                        errors.add("Dòng " + displayRowNumber + ": Danh mục '" + finalCatName + "' không tồn tại trong hệ thống. Vui lòng chọn danh mục hợp lệ.");
+                    Category category = categoryByName.get(categoryName);
+                    if (category == null) {
+                        errors.add("Dòng " + displayRowNumber + ": Danh mục '" + categoryName + "' không tồn tại trong hệ thống. Vui lòng chọn danh mục hợp lệ.");
                         continue;
                     }
-                    Category category = categoryOpt.get();
 
-                    // Resolve or auto-create TaxCategory
-                    TaxCategory taxCategory = taxCategoryService.findOrCreateByRate(vatRate);
-
-                    // Option A: Update if duplicate name, otherwise insert
-                    Optional<MenuItem> existingItemOpt = menuItemRepository.findByNameAndIsDeletedFalse(name);
-                    if (existingItemOpt.isPresent()) {
-                        MenuItem existing = existingItemOpt.get();
-                        existing.setCategory(category);
-                        existing.setPrice(price);
-                        existing.setTaxCategory(taxCategory);
-                        existing.setDescription(description != null ? description.trim() : null);
-                        existing.setStatus(status);
-                        existing.setIsFeatured(isFeatured);
-                        existing.setIsDirectSale(isDirectSale);
-                        menuItemRepository.save(existing);
-                        updatedCount++;
-                    } else {
-                        MenuItem newItem = MenuItem.builder()
-                                .name(name)
-                                .category(category)
-                                .price(price)
-                                .taxCategory(taxCategory)
-                                .description(description != null ? description.trim() : null)
-                                .status(status)
-                                .isFeatured(isFeatured)
-                                .isDirectSale(isDirectSale)
-                                .build();
-                        menuItemRepository.save(newItem);
-                        insertedCount++;
-                    }
+                    parsedRows.add(new ParsedMenuItemRow(
+                            existingByName.get(name),
+                            name,
+                            category,
+                            price,
+                            vatRate,
+                            description != null ? description.trim() : null,
+                            status,
+                            isFeatured,
+                            isDirectSale
+                    ));
 
                 } catch (Exception ex) {
                     log.warn("Error importing menu item at row {}: {}", displayRowNumber, ex.getMessage());
                     errors.add("Dòng " + displayRowNumber + ": Lỗi xử lý (" + ex.getMessage() + ")");
                 }
             }
+
+            if (!errors.isEmpty()) {
+                return ExcelImportResultResponse.builder()
+                        .totalRows(totalRows)
+                        .insertedCount(0)
+                        .updatedCount(0)
+                        .errorCount(errors.size())
+                        .errors(errors)
+                        .build();
+            }
+
+            Map<BigDecimal, TaxCategory> taxByRate = new HashMap<>();
+            List<MenuItem> toSave = new ArrayList<>(parsedRows.size());
+            for (ParsedMenuItemRow parsed : parsedRows) {
+                TaxCategory taxCategory = taxByRate.computeIfAbsent(
+                        parsed.vatRate(), taxCategoryService::findOrCreateByRate);
+                if (parsed.existing() != null) {
+                    MenuItem existing = parsed.existing();
+                    existing.setCategory(parsed.category());
+                    existing.setPrice(parsed.price());
+                    existing.setTaxCategory(taxCategory);
+                    existing.setDescription(parsed.description());
+                    existing.setStatus(parsed.status());
+                    existing.setIsFeatured(parsed.isFeatured());
+                    existing.setIsDirectSale(parsed.isDirectSale());
+                    toSave.add(existing);
+                    updatedCount++;
+                } else {
+                    toSave.add(MenuItem.builder()
+                            .name(parsed.name())
+                            .category(parsed.category())
+                            .price(parsed.price())
+                            .taxCategory(taxCategory)
+                            .description(parsed.description())
+                            .status(parsed.status())
+                            .isFeatured(parsed.isFeatured())
+                            .isDirectSale(parsed.isDirectSale())
+                            .build());
+                    insertedCount++;
+                }
+            }
+            menuItemRepository.saveAll(toSave);
 
         } catch (BusinessRuleException bre) {
             throw bre;

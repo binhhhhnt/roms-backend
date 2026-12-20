@@ -129,8 +129,8 @@ class AiAssistantServiceImplTest {
         RecipeItem phoRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
         RecipeItem bunChaRecipe = RecipeItem.builder().menuItem(bunCha).ingredient(pork).quantityRequired(new BigDecimal("200")).build();
 
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(List.of(phoRecipe));
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(2L)).thenReturn(List.of(bunChaRecipe));
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection()))
+                .thenReturn(List.of(phoRecipe, bunChaRecipe));
 
         AiRecommendationRequest request = AiRecommendationRequest.builder()
                 .preferences("món truyền thống")
@@ -149,10 +149,12 @@ class AiAssistantServiceImplTest {
     }
 
     @Test
-    @DisplayName("should discard out of stock or temporarily unavailable items")
-    void shouldDiscardOutOfStockOrUnavailableItems() {
+    @DisplayName("should discard unavailable items and keep available items with BOM without checking stock")
+    void shouldDiscardUnavailableItemsWithoutCheckingStock() {
         when(geminiClientAdapter.isConfigured()).thenReturn(true);
         when(menuContextService.getOrBuildContext()).thenReturn("[]");
+
+        outOfStockItem.setStatus(MenuItemStatus.TEMPORARILY_UNAVAILABLE);
 
         String geminiJson = """
                 {
@@ -167,10 +169,35 @@ class AiAssistantServiceImplTest {
         when(menuItemRepository.findByIdInWithCategory(anyCollection())).thenReturn(List.of(phoBo, outOfStockItem));
 
         RecipeItem phoRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(List.of(phoRecipe));
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoRecipe));
 
-        RecipeItem lauRecipe = RecipeItem.builder().menuItem(outOfStockItem).ingredient(beef).quantityRequired(new BigDecimal("2000")).build();
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(3L)).thenReturn(List.of(lauRecipe));
+        AiRecommendationResponse response = aiAssistantService.getRecommendations(new AiRecommendationRequest());
+
+        assertThat(response).isNotNull();
+        assertThat(response.getRecommendations()).hasSize(1);
+        assertThat(response.getRecommendations().get(0).getMenuItemId()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("should discard items without BOM recipe")
+    void shouldDiscardItemsWithoutBomRecipe() {
+        when(geminiClientAdapter.isConfigured()).thenReturn(true);
+        when(menuContextService.getOrBuildContext()).thenReturn("[]");
+
+        String geminiJson = """
+                {
+                  "message": "Gợi ý món:",
+                  "recommendations": [
+                    { "menuItemId": 1, "reason": "Ngon" },
+                    { "menuItemId": 2, "reason": "Chưa có BOM" }
+                  ]
+                }
+                """;
+        when(geminiClientAdapter.generateText(anyString(), anyString())).thenReturn(geminiJson);
+        when(menuItemRepository.findByIdInWithCategory(anyCollection())).thenReturn(List.of(phoBo, bunCha));
+
+        RecipeItem phoRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoRecipe));
 
         AiRecommendationResponse response = aiAssistantService.getRecommendations(new AiRecommendationRequest());
 
@@ -184,6 +211,8 @@ class AiAssistantServiceImplTest {
     void shouldReturnEmptyRecommendationsForGreeting() {
         when(geminiClientAdapter.isConfigured()).thenReturn(false);
         when(menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED)).thenReturn(List.of(phoBo, bunCha));
+        RecipeItem phoRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoRecipe));
 
         AiRecommendationRequest request = AiRecommendationRequest.builder()
                 .message("Xin chào bạn")
@@ -201,6 +230,8 @@ class AiAssistantServiceImplTest {
     void shouldReturnEmptyRecommendationsForRestaurantInfo() {
         when(geminiClientAdapter.isConfigured()).thenReturn(false);
         when(menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED)).thenReturn(List.of(phoBo, bunCha));
+        RecipeItem phoRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoRecipe));
 
         AiRecommendationRequest request = AiRecommendationRequest.builder()
                 .message("Nhà hàng mở cửa mấy giờ?")
@@ -218,11 +249,8 @@ class AiAssistantServiceImplTest {
     void shouldRecommendDishesBasedOnRecipeIngredient() {
         when(geminiClientAdapter.isConfigured()).thenReturn(false);
         when(menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED)).thenReturn(List.of(phoBo, bunCha));
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(Collections.emptyList());
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(2L)).thenReturn(Collections.emptyList());
-
         RecipeItem phoBeefRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
-        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyList())).thenReturn(List.of(phoBeefRecipe));
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoBeefRecipe));
 
         AiRecommendationRequest request = AiRecommendationRequest.builder()
                 .message("món về thịt bò")
@@ -241,9 +269,8 @@ class AiAssistantServiceImplTest {
     void shouldReportNotFoundWhenIngredientDoesNotExist() {
         when(geminiClientAdapter.isConfigured()).thenReturn(false);
         when(menuItemRepository.findByStatusNotWithCategory(MenuItemStatus.DISCONTINUED)).thenReturn(List.of(phoBo, bunCha));
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(1L)).thenReturn(Collections.emptyList());
-        when(recipeItemRepository.findByMenuItemIdWithIngredient(2L)).thenReturn(Collections.emptyList());
-        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyList())).thenReturn(Collections.emptyList());
+        RecipeItem phoBeefRecipe = RecipeItem.builder().menuItem(phoBo).ingredient(beef).quantityRequired(new BigDecimal("150")).build();
+        when(recipeItemRepository.findByMenuItemIdInWithIngredient(anyCollection())).thenReturn(List.of(phoBeefRecipe));
 
         AiRecommendationRequest request = AiRecommendationRequest.builder()
                 .message("nhà hàng có món cá hồi không?")
