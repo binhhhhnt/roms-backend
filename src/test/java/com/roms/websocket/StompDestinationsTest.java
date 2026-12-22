@@ -50,12 +50,15 @@ class StompDestinationsTest {
     }
 
     @Test
-    @DisplayName("SERVICE_STAFF should be authorized to tables and any session topics, but not kitchen")
+    @DisplayName("SERVICE_STAFF and CASHIER_STAFF should be authorized to tables, session, and kitchen topics")
     void testServiceStaffAuthorization() {
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/tables", null)).isTrue();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/session/10/orders", 5L)).isTrue();
-        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/kitchen/orders", null)).isFalse();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/kitchen/orders", null)).isTrue();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.SERVICE_STAFF, null, "/topic/bills", null)).isFalse();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/tables", null)).isTrue();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/kitchen/orders", null)).isTrue();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/bills", null)).isTrue();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/staff/qr-orders", null)).isTrue();
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.CASHIER_STAFF, null, "/topic/qr/session/10", null)).isTrue();
     }
@@ -75,9 +78,9 @@ class StompDestinationsTest {
         // Null session table: denied
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.TABLE_ACCOUNT, tableId, sessionTopic, null)).isFalse();
 
-        // Cannot subscribe to kitchen or tables topics
+        // Cannot subscribe to kitchen topic, but allowed on /topic/tables for table open/close events
         assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.TABLE_ACCOUNT, tableId, "/topic/kitchen/orders", null)).isFalse();
-        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.TABLE_ACCOUNT, tableId, "/topic/tables", null)).isFalse();
+        assertThat(StompDestinations.isAuthorizedToSubscribe(UserRole.TABLE_ACCOUNT, tableId, "/topic/tables", null)).isTrue();
     }
 
     @Test

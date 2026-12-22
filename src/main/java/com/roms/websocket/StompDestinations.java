@@ -167,19 +167,23 @@ public final class StompDestinations {
             return true;
         }
 
-        // Kitchen staff: kitchen topics
+        // Kitchen, service, and cashier staff: kitchen order topics
         if (dest.equals(TOPIC_KITCHEN_ORDERS) || dest.startsWith("/topic/kitchen/")) {
-            return role == UserRole.KITCHEN_STAFF;
+            return role == UserRole.KITCHEN_STAFF
+                    || role == UserRole.SERVICE_STAFF
+                    || role == UserRole.CASHIER_STAFF;
         }
 
-        // Tables topic: service staff, cashier staff
+        // Tables topic: service staff, cashier staff, and table account (tablet)
         if (dest.equals(TOPIC_TABLES) || dest.startsWith("/topic/tables/")) {
-            return role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF;
+            return role == UserRole.SERVICE_STAFF
+                    || role == UserRole.CASHIER_STAFF
+                    || role == UserRole.TABLE_ACCOUNT;
         }
 
-        // Bills topic: service staff, cashier staff or owner (owner handled above)
+        // Bills topic: cashier staff or owner (owner handled above)
         if (dest.equals(TOPIC_BILLS) || dest.startsWith("/topic/bills/")) {
-            return role == UserRole.SERVICE_STAFF || role == UserRole.CASHIER_STAFF;
+            return role == UserRole.CASHIER_STAFF;
         }
 
         // Service ready dishes & staff QR orders topics: service staff, cashier staff
