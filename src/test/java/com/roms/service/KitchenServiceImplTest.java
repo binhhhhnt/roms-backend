@@ -261,7 +261,7 @@ class KitchenServiceImplTest {
         assertThatThrownBy(() -> kitchenService.updateOrderItemStatus(10L, 101L,
                 new UpdateOrderItemStatusRequest(OrderItemStatus.COMPLETED)))
                 .isInstanceOf(ForbiddenException.class)
-                .hasMessageContaining("Only SERVICE_STAFF or OWNER can mark an item COMPLETED");
+                .hasMessageContaining("Only SERVICE_STAFF, CASHIER_STAFF, or OWNER can mark an item COMPLETED");
     }
 
     @Test
